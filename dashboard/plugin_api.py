@@ -315,7 +315,7 @@ def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
             continue
         last = row["last_activity_at"] or row["started_at"] or 0
         age = now - last
-        if age > 600:  # 10 min: a long tool call must not drop the session
+        if age > 180:  # 3 min: an idle chat is not an active session
             continue
         topic = _clean(row["title"] or "") or _session_topic(db_path, row["id"])
         out.append(

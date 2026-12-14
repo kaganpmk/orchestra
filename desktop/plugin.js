@@ -221,8 +221,11 @@ async function fetchBoard(ctx) {
     })
   }
 
+  // Only sessions that are actually working (or own a running card) get a box.
+  const visible = boxes.filter(b => b.agents.length > 0 || b.status === 'working')
+
   return {
-    boxes,
+    boxes: visible,
     runningCount: running.length,
     counts: res.counts || {},
     doneToday: (res.counts && res.counts.done_24h) || 0,
