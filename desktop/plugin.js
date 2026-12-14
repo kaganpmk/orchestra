@@ -110,7 +110,7 @@ function openSession(id) {
 // id -> epoch ms. Seeded once, persisted, never reset by polling: `message_count`
 // grows on every assistant/tool message, so resetting on it made the timer jump
 // back to zero every few seconds.
-const CLOCK_KEY = 'orchestra.clock.v1'
+const CLOCK_KEY = 'orchestra.clock.v2'
 const clock = new Map()
 let clockLoaded = false
 
@@ -146,7 +146,10 @@ function clockOf(id, backMs = 0) {
   }
   const existing = clock.get(id)
   if (typeof existing === 'number') return existing
-  const at = Date.now() - Math.max(0, backMs)
+  // Clamp: a negative or absurd back-date used to land the clock at the epoch,
+  // which rendered as "499235h". Never trust more than 24 h of history.
+  const back = Number.isFinite(backMs) ? Math.min(Math.max(0, backMs), 24 * 3600 * 1000) : 0
+  const at = Date.now() - back
   clock.set(id, at)
   saveClock()
   return at
@@ -180,7 +183,7 @@ async function fetchBoard(ctx) {
     id: String(a.id || ''),
     title: String(a.title || ''),
     role: a.role || roleFromTitle(a.title, a.assignee),
-    startedAt: clockOf(`a:${String(a.id || '')}`, now - (Number(a.elapsed || 0) * 1000 || now)),
+    startedAt: clockOf(`a:${String(a.id || '')}`, Number(a.elapsed || 0) * 1000),
     sessionId: String(a.session || '')
   }))
 
@@ -252,13 +255,16 @@ function useTick(active) {
 
 // --------------------------------------------------------------------------- view
 
-function AgentRow({ agent, now, hovered }) {
+function AgentRow({ agent, now, hovered, last }) {
   return jsxs('div', {
-    className: 'flex items-start gap-1.5 py-[2px]',
+    className: 'flex items-start gap-1 py-[1px]',
     children: [
-      jsx('span', { className: 'mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-(--ui-accent)' }),
       jsx('span', {
-        className: 'w-[3.6rem] shrink-0 font-mono text-[0.625rem] text-(--ui-accent)',
+        className: 'shrink-0 select-none font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
+        children: last ? '└─' : '├─'
+      }),
+      jsx('span', {
+        className: 'w-[3.4rem] shrink-0 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
         children: agent.role
       }),
       jsx('span', {
@@ -270,7 +276,7 @@ function AgentRow({ agent, now, hovered }) {
         children: stripRole(agent.title) || agent.id
       }),
       jsx('span', {
-        className: 'shrink-0 font-mono text-[0.5625rem] text-(--ui-text-quaternary)',
+        className: 'shrink-0 font-mono text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
         children: fmtElapsed((now - agent.startedAt) / 1000)
       })
     ]
@@ -281,7 +287,7 @@ function SessionBox({ box, now, hovered, onHover }) {
   const n = box.agents.length
   return jsxs('div', {
     className: cn(
-      'flex cursor-pointer flex-col gap-1 rounded-md border px-2 py-1.5 transition-colors',
+      'flex cursor-pointer flex-col gap-0.5 rounded-md border px-2 py-1.5 transition-colors',
       hovered ? 'bg-(--chrome-action-hover)' : '',
       hovered ? 'border-(--ui-text-primary)' : 'border-(--ui-stroke-secondary)'
     ),
@@ -312,7 +318,7 @@ function SessionBox({ box, now, hovered, onHover }) {
       box.topic
         ? jsx('div', {
             className: cn(
-              'text-[0.6875rem] leading-snug text-(--ui-text-secondary)',
+              'pl-3 text-[0.6875rem] leading-snug text-(--ui-text-secondary)',
               hovered ? 'whitespace-normal break-words' : 'truncate'
             ),
             title: box.topic,
@@ -321,12 +327,21 @@ function SessionBox({ box, now, hovered, onHover }) {
         : null,
       n > 0
         ? jsx('div', {
-            className: 'mt-0.5 flex flex-col border-l border-(--ui-stroke-secondary) pl-1.5',
-            children: box.agents.map(a => jsx(AgentRow, { agent: a, now, hovered }, a.id))
+            className: 'mt-0.5 flex flex-col',
+            children: box.agents.map((a, i) => jsx(AgentRow, { agent: a, now, hovered, last: i === n - 1 }, a.id))
           })
-        : jsx('div', {
-            className: 'mt-0.5 text-[0.5625rem] text-(--ui-text-quaternary)',
-            children: t('noSub')
+        : jsxs('div', {
+            className: 'mt-0.5 flex items-start gap-1',
+            children: [
+              jsx('span', {
+                className: 'shrink-0 select-none font-mono text-[0.625rem] text-(--ui-text-quaternary)',
+                children: '└─'
+              }),
+              jsx('span', {
+                className: 'text-[0.5625rem] text-(--ui-text-quaternary)',
+                children: t('noSub')
+              })
+            ]
           })
     ]
   })
