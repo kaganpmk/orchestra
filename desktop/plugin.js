@@ -301,7 +301,7 @@ function SessionBox({ box, now, hovered, onHover }) {
           }),
           jsx('span', {
             className: 'shrink-0 text-[0.5625rem] uppercase text-(--ui-text-quaternary)',
-            children: box.status === 'waiting' ? '…' : ''
+            children: box.status === 'waiting' ? '⏸' : ''
           }),
           jsx('span', {
             className: 'ml-auto shrink-0 font-mono text-[0.625rem] text-(--ui-text-quaternary)',
