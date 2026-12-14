@@ -1,0 +1,456 @@
+/**
+ * Orkestra — live parallel-agent status for the Hermes desktop sidebar.
+ *
+ * One box per live chat session, titled with that session's real topic. Inside a
+ * box only the sub-agents that are RUNNING right now are listed.
+ *
+ * Interaction
+ *   hover → the box grows in place (height only), every sub-agent's task is
+ *           revealed in full, and the border turns bright to show focus.
+ *   click → opens that chat session.
+ *
+ * Timers are counted locally: a session's clock starts the first time the panel
+ * sees it and ticks every second; a sub-agent's clock starts at its
+ * `started_at`. Nothing is fetched per tick.
+ *
+ * Data comes from this plugin's own backend (`/status`), which reads the kanban
+ * board and the session store in read-only mode. No CLI is spawned.
+ */
+
+import { Badge, cn, Codicon, haptic, host, StatusDot, useQuery } from '@hermes/plugin-sdk'
+import { jsx, jsxs } from 'react/jsx-runtime'
+import { useEffect, useState } from 'react'
+
+const ID = 'orkestra-durum'
+
+const ROLE_MAP = {
+  arastirmaci: 'explorer',
+  yazici: 'fixer',
+  denetci: 'proctor',
+  default: 'orchestrator'
+}
+const ROLE_NAMES = ['explorer', 'oracle', 'observer', 'fixer', 'designer', 'proctor', 'arbiter', 'paladin', 'hunter']
+
+// --------------------------------------------------------------------------- i18n
+// Every language Hermes ships a catalog for (agent/i18n.py SUPPORTED_LANGUAGES).
+const STRINGS = {
+  en: { agents: '{n} agents', ready: 'ready', review: 'review', blocked: 'blocked', done24: '24h', noSub: 'no sub-agent running', noSession: 'No active session', queued: 'Queued', sinceLast: 'since last message', clickToOpen: 'click to open the chat', min: 'm', hour: 'h' },
+  tr: { agents: '{n} ajan', ready: 'hazır', review: 'inceleme', blocked: 'bloklu', done24: '24s', noSub: 'çalışan alt ajan yok', noSession: 'Aktif oturum yok', queued: 'Sırada', sinceLast: 'son mesajdan bu yana', clickToOpen: 'sohbete gitmek için tıkla', min: 'dk', hour: 'sa' },
+  de: { agents: '{n} Agenten', ready: 'bereit', review: 'Prüfung', blocked: 'blockiert', done24: '24 Std', noSub: 'kein Sub-Agent aktiv', noSession: 'Keine aktive Sitzung', queued: 'Warteschlange', sinceLast: 'seit der letzten Nachricht', clickToOpen: 'zum Öffnen des Chats klicken', min: 'Min', hour: 'Std' },
+  es: { agents: '{n} agentes', ready: 'listo', review: 'revisión', blocked: 'bloqueado', done24: '24 h', noSub: 'ningún subagente activo', noSession: 'Sin sesión activa', queued: 'En cola', sinceLast: 'desde el último mensaje', clickToOpen: 'clic para abrir el chat', min: 'min', hour: 'h' },
+  fr: { agents: '{n} agents', ready: 'prêt', review: 'revue', blocked: 'bloqué', done24: '24 h', noSub: 'aucun sous-agent actif', noSession: 'Aucune session active', queued: 'En attente', sinceLast: 'depuis le dernier message', clickToOpen: 'cliquer pour ouvrir la discussion', min: 'min', hour: 'h' },
+  it: { agents: '{n} agenti', ready: 'pronto', review: 'revisione', blocked: 'bloccato', done24: '24 h', noSub: 'nessun sub-agente attivo', noSession: 'Nessuna sessione attiva', queued: 'In coda', sinceLast: "dall'ultimo messaggio", clickToOpen: 'clicca per aprire la chat', min: 'min', hour: 'h' },
+  pt: { agents: '{n} agentes', ready: 'pronto', review: 'revisão', blocked: 'bloqueado', done24: '24 h', noSub: 'nenhum subagente ativo', noSession: 'Nenhuma sessão ativa', queued: 'Na fila', sinceLast: 'desde a última mensagem', clickToOpen: 'clique para abrir a conversa', min: 'min', hour: 'h' },
+  ru: { agents: '{n} агентов', ready: 'готово', review: 'проверка', blocked: 'заблокировано', done24: '24 ч', noSub: 'нет активных субагентов', noSession: 'Нет активной сессии', queued: 'В очереди', sinceLast: 'с последнего сообщения', clickToOpen: 'нажмите, чтобы открыть чат', min: 'мин', hour: 'ч' },
+  uk: { agents: '{n} агентів', ready: 'готово', review: 'перевірка', blocked: 'заблоковано', done24: '24 год', noSub: 'немає активних субагентів', noSession: 'Немає активної сесії', queued: 'У черзі', sinceLast: 'з останнього повідомлення', clickToOpen: 'натисніть, щоб відкрити чат', min: 'хв', hour: 'год' },
+  ar: { agents: '{n} وكلاء', ready: 'جاهز', review: 'مراجعة', blocked: 'محظور', done24: '24 ساعة', noSub: 'لا يوجد وكيل فرعي نشط', noSession: 'لا توجد جلسة نشطة', queued: 'في الانتظار', sinceLast: 'منذ آخر رسالة', clickToOpen: 'انقر لفتح المحادثة', min: 'د', hour: 'س' },
+  ja: { agents: '{n} エージェント', ready: '待機', review: 'レビュー', blocked: 'ブロック', done24: '24時間', noSub: '実行中のサブエージェントなし', noSession: 'アクティブなセッションなし', queued: '待ち行列', sinceLast: '最後のメッセージから', clickToOpen: 'クリックでチャットを開く', min: '分', hour: '時間' },
+  ko: { agents: '{n} 에이전트', ready: '대기', review: '검토', blocked: '차단됨', done24: '24시간', noSub: '실행 중인 하위 에이전트 없음', noSession: '활성 세션 없음', queued: '대기열', sinceLast: '마지막 메시지 이후', clickToOpen: '클릭하여 채팅 열기', min: '분', hour: '시간' },
+  zh: { agents: '{n} 个代理', ready: '就绪', review: '审核', blocked: '阻塞', done24: '24小时', noSub: '没有运行中的子代理', noSession: '没有活动会话', queued: '排队中', sinceLast: '距最后一条消息', clickToOpen: '点击打开对话', min: '分', hour: '小时' },
+  'zh-hant': { agents: '{n} 個代理', ready: '就緒', review: '審核', blocked: '阻塞', done24: '24小時', noSub: '沒有執行中的子代理', noSession: '沒有活動工作階段', queued: '排隊中', sinceLast: '距最後一則訊息', clickToOpen: '點擊開啟對話', min: '分', hour: '小時' },
+  hu: { agents: '{n} ügynök', ready: 'kész', review: 'ellenőrzés', blocked: 'blokkolt', done24: '24 óra', noSub: 'nincs futó alügynök', noSession: 'Nincs aktív munkamenet', queued: 'Sorban', sinceLast: 'az utolsó üzenet óta', clickToOpen: 'kattints a beszélgetés megnyitásához', min: 'perc', hour: 'óra' },
+  af: { agents: '{n} agente', ready: 'gereed', review: 'hersiening', blocked: 'geblokkeer', done24: '24 u', noSub: 'geen subagent aktief nie', noSession: 'Geen aktiewe sessie nie', queued: 'In die ry', sinceLast: 'sedert die laaste boodskap', clickToOpen: 'klik om die gesprek oop te maak', min: 'min', hour: 'uur' },
+  ga: { agents: '{n} gníomhaire', ready: 'réidh', review: 'athbhreithniú', blocked: 'blocáilte', done24: '24 u', noSub: 'níl aon fho-ghníomhaire ag rith', noSession: 'Níl aon seisiún gníomhach', queued: 'Sa scuaine', sinceLast: 'ón teachtaireacht dheireanach', clickToOpen: 'cliceáil chun an comhrá a oscailt', min: 'nóim', hour: 'u' }
+}
+
+let lang = 'en'
+
+function t(key, vars) {
+  const table = STRINGS[lang] || STRINGS.en
+  let text = table[key] || STRINGS.en[key] || key
+  if (vars) for (const [k, v] of Object.entries(vars)) text = text.replace(`{${k}}`, String(v))
+  return text
+}
+
+// --------------------------------------------------------------------------- helpers
+
+function fmtElapsed(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}${t('min')} ${String(s % 60).padStart(2, '0')}s`
+  const h = Math.floor(m / 60)
+  return `${h}${t('hour')} ${m % 60}${t('min')}`
+}
+
+function clean(text, limit = 110) {
+  let out = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#*_>`]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (limit && out.length > limit) out = `${out.slice(0, limit - 1).trimEnd()}…`
+  return out
+}
+
+/** "arbiter: asal/fib incelemesi" -> "arbiter"; falls back to the profile's first role. */
+function roleFromTitle(title, assignee) {
+  const m = String(title || '').match(/^\s*\[?([a-z]{4,12})\]?\s*[:\-–—]\s*/i)
+  const candidate = m && m[1].toLowerCase()
+  if (candidate && ROLE_NAMES.includes(candidate)) return candidate
+  return ROLE_MAP[assignee] || String(assignee || '?')
+}
+
+function stripRole(title) {
+  return String(title || '').replace(/^\s*\[?[a-z]{4,12}\]?\s*[:\-–—]\s*/i, '')
+}
+
+/** Open the chat behind a box: the desktop app routes sessions by hash. */
+function openSession(id) {
+  if (!id) return
+  try {
+    if (typeof window !== 'undefined' && window.location) window.location.hash = `#/${id}`
+  } catch {
+    /* nothing else to try */
+  }
+}
+
+// --------------------------------------------------------------------------- clocks
+// id -> epoch ms. Seeded once, persisted, never reset by polling: `message_count`
+// grows on every assistant/tool message, so resetting on it made the timer jump
+// back to zero every few seconds.
+const CLOCK_KEY = 'orkestra-durum.clock.v1'
+const clock = new Map()
+let clockLoaded = false
+
+function loadClock() {
+  try {
+    const raw = window.localStorage.getItem(CLOCK_KEY)
+    if (!raw) return
+    const obj = JSON.parse(raw)
+    const now = Date.now()
+    for (const [k, v] of Object.entries(obj || {})) {
+      if (typeof v === 'number' && v > 0 && now - v < 12 * 3600 * 1000) clock.set(k, v)
+    }
+  } catch {
+    /* storage unavailable — in-memory only */
+  }
+}
+
+function saveClock() {
+  try {
+    const obj = {}
+    for (const [k, v] of clock) obj[k] = v
+    window.localStorage.setItem(CLOCK_KEY, JSON.stringify(obj))
+  } catch {
+    /* ignore */
+  }
+}
+
+/** First sight of an id starts its clock; afterwards the value never moves. */
+function clockOf(id, backMs = 0) {
+  if (!clockLoaded) {
+    loadClock()
+    clockLoaded = true
+  }
+  const existing = clock.get(id)
+  if (typeof existing === 'number') return existing
+  const at = Date.now() - Math.max(0, backMs)
+  clock.set(id, at)
+  saveClock()
+  return at
+}
+
+// --------------------------------------------------------------------------- data
+
+async function fetchStatus(ctx) {
+  try {
+    const res = await ctx.rest('/status')
+    if (res && res.ok !== false) return res
+  } catch {
+    /* route not mounted yet */
+  }
+  return null
+}
+
+async function fetchBoard(ctx) {
+  const res = await fetchStatus(ctx)
+  if (!res) {
+    return { boxes: [], runningCount: 0, counts: {}, doneToday: 0, queue: [], lang: 'en' }
+  }
+
+  if (res.lang && STRINGS[res.lang]) lang = res.lang
+
+  const topics = {}
+  const sinceLast = {}
+  for (const s of res.sessions || []) {
+    if (!s || !s.id) continue
+    if (s.topic) topics[String(s.id)] = clean(s.topic)
+    if (typeof s.since_last === 'number') sinceLast[String(s.id)] = s.since_last
+  }
+
+  const now = Date.now()
+  const running = (res.agents || []).map(a => ({
+    id: String(a.id || ''),
+    title: String(a.title || ''),
+    role: a.role || roleFromTitle(a.title, a.assignee),
+    startedAt: clockOf(`a:${String(a.id || '')}`, now - (Number(a.elapsed || 0) * 1000 || now)),
+    sessionId: String(a.session || '')
+  }))
+
+  const boxes = (res.sessions || []).map(s => ({
+    id: String(s.id || ''),
+    topic: topics[s.id] || '',
+    status: s.status,
+    startedAt: clockOf(`s:${s.id}`, typeof sinceLast[s.id] === 'number' ? sinceLast[s.id] * 1000 : 0),
+    agents: running.filter(a => a.sessionId && a.sessionId === s.id)
+  }))
+
+  // Cards with no session marker belong to the chat the user is looking at.
+  const orphans = running.filter(a => !a.sessionId)
+  if (orphans.length) {
+    const target = boxes[0]
+    if (target) target.agents = target.agents.concat(orphans)
+    else boxes.push({ id: 'genel', topic: '', status: 'working', startedAt: Date.now(), agents: orphans })
+  }
+
+  // A session that is not streaming right now can still own running cards.
+  for (const agent of running) {
+    if (!agent.sessionId || boxes.some(b => b.id === agent.sessionId)) continue
+    boxes.push({
+      id: agent.sessionId,
+      topic: topics[agent.sessionId] || '',
+      status: 'idle',
+      startedAt: clockOf(`s:${agent.sessionId}`, 0),
+      agents: [agent]
+    })
+  }
+
+  return {
+    boxes,
+    runningCount: running.length,
+    counts: res.counts || {},
+    doneToday: (res.counts && res.counts.done_24h) || 0,
+    queue: (res.queue || [])
+      .filter(q => ['ready', 'review', 'blocked'].includes(q.status))
+      .slice(0, 3)
+      .map(q => ({ id: q.id, title: q.title, status: q.status })),
+    lang
+  }
+}
+
+function useBoard(ctx) {
+  return useQuery({
+    queryKey: ['orkestra-durum', 'board'],
+    queryFn: () => fetchBoard(ctx),
+    refetchInterval: 4000,
+    refetchIntervalInBackground: true,
+    staleTime: 2000
+  })
+}
+
+/** One re-render per second so the local clocks move without refetching. */
+function useTick(active) {
+  const [, setN] = useState(0)
+  useEffect(() => {
+    if (!active) return undefined
+    const timer = setInterval(() => setN(n => (n + 1) % 1000000), 1000)
+    return () => clearInterval(timer)
+  }, [active])
+}
+
+// --------------------------------------------------------------------------- view
+
+function AgentRow({ agent, now, hovered }) {
+  return jsxs('div', {
+    className: 'flex items-start gap-1.5 py-[2px]',
+    children: [
+      jsx('span', { className: 'mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-(--ui-accent)' }),
+      jsx('span', {
+        className: 'w-[3.6rem] shrink-0 font-mono text-[0.625rem] text-(--ui-accent)',
+        children: agent.role
+      }),
+      jsx('span', {
+        className: cn(
+          'min-w-0 flex-1 text-[0.625rem] leading-snug text-(--ui-text-secondary)',
+          hovered ? 'whitespace-normal break-words' : 'truncate'
+        ),
+        title: agent.title,
+        children: stripRole(agent.title) || agent.id
+      }),
+      jsx('span', {
+        className: 'shrink-0 font-mono text-[0.5625rem] text-(--ui-text-quaternary)',
+        children: fmtElapsed((now - agent.startedAt) / 1000)
+      })
+    ]
+  })
+}
+
+function SessionBox({ box, now, hovered, onHover }) {
+  const n = box.agents.length
+  return jsxs('div', {
+    className: cn(
+      'flex cursor-pointer flex-col gap-1 rounded-md border px-2 py-1.5 transition-colors',
+      hovered ? 'bg-(--chrome-action-hover)' : '',
+      hovered
+        ? 'border-(--ui-text-primary)'
+        : 'border-(--ui-stroke-secondary)'
+    ),
+    title: t('clickToOpen'),
+    onMouseEnter: () => onHover(box.id),
+    onMouseLeave: () => onHover(null),
+    onClick: () => openSession(box.id),
+    children: [
+      jsxs('div', {
+        className: 'flex items-center gap-1.5',
+        children: [
+          jsx(StatusDot, { className: 'shrink-0' }),
+          jsx('span', {
+            className: 'shrink-0 text-[0.6875rem] font-medium text-(--ui-text-primary)',
+            children: 'orchestrator'
+          }),
+          jsx('span', {
+            className: 'shrink-0 text-[0.5625rem] uppercase text-(--ui-text-quaternary)',
+            children: box.status === 'waiting' ? '…' : ''
+          }),
+          jsx('span', {
+            className: 'ml-auto shrink-0 font-mono text-[0.625rem] text-(--ui-text-quaternary)',
+            title: t('sinceLast'),
+            children: fmtElapsed((now - box.startedAt) / 1000)
+          })
+        ]
+      }),
+      box.topic
+        ? jsx('div', {
+            className: cn(
+              'text-[0.6875rem] leading-snug text-(--ui-text-secondary)',
+              hovered ? 'whitespace-normal break-words' : 'truncate'
+            ),
+            title: box.topic,
+            children: box.topic
+          })
+        : null,
+      n > 0
+        ? jsx('div', {
+            className: 'mt-0.5 flex flex-col border-l border-(--ui-stroke-secondary) pl-1.5',
+            children: box.agents.map(a => jsx(AgentRow, { agent: a, now, hovered }, a.id))
+          })
+        : jsx('div', {
+            className: 'mt-0.5 text-[0.5625rem] text-(--ui-text-quaternary)',
+            children: t('noSub')
+          })
+    ]
+  })
+}
+
+function OrkestraPane({ ctx }) {
+  const { data } = useBoard(ctx)
+  const boxes = (data && data.boxes) || []
+  const counts = (data && data.counts) || {}
+  const queue = (data && data.queue) || []
+  const runningCount = (data && data.runningCount) || 0
+  const [hoveredId, setHoveredId] = useState(null)
+  const now = Date.now()
+  useTick(boxes.length > 0)
+
+  return jsxs('div', {
+    className: 'flex h-full flex-col gap-2 overflow-hidden p-2.5',
+    children: [
+      jsxs('div', {
+        className: 'flex items-center gap-1.5',
+        children: [
+          jsx(Codicon, { name: 'server-process', size: '0.9rem', className: 'text-(--ui-text-tertiary)' }),
+          jsx('span', { className: 'text-[0.75rem] font-medium', children: 'Orkestra' }),
+          jsx(Badge, { className: 'ml-auto tabular-nums', children: t('agents', { n: runningCount }) })
+        ]
+      }),
+      jsxs('div', {
+        className: 'flex flex-wrap gap-x-1.5 text-[0.5625rem] text-(--ui-text-quaternary)',
+        children: [
+          jsx('span', { children: `${t('ready')} ${counts.ready || 0}` }),
+          jsx('span', { children: `${t('review')} ${counts.review || 0}` }),
+          jsx('span', { children: `${t('blocked')} ${counts.blocked || 0}` }),
+          jsx('span', { children: `${t('done24')} ${(data && data.doneToday) || 0}` })
+        ]
+      }),
+      jsx('div', {
+        className: 'min-h-0 flex-1 overflow-y-auto overscroll-y-contain',
+        children:
+          boxes.length === 0
+            ? jsxs('div', {
+                className: 'flex flex-col items-center gap-1 py-6 text-center',
+                children: [
+                  jsx(Codicon, { name: 'circle-slash', size: '1rem', className: 'text-(--ui-text-quaternary)' }),
+                  jsx('div', {
+                    className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
+                    children: t('noSession')
+                  })
+                ]
+              })
+            : jsx('div', {
+                className: 'flex flex-col gap-1.5',
+                children: boxes.map(b =>
+                  jsx(SessionBox, { box: b, now, hovered: hoveredId === b.id, onHover: setHoveredId }, b.id)
+                )
+              })
+      }),
+      queue.length > 0
+        ? jsxs('div', {
+            className: 'flex flex-col gap-0.5 border-t border-(--ui-stroke-secondary) pt-1.5',
+            children: [
+              jsx('div', {
+                className: 'text-[0.5625rem] uppercase text-(--ui-text-quaternary)',
+                children: t('queued')
+              }),
+              ...queue.map(item =>
+                jsxs(
+                  'div',
+                  {
+                    className: 'flex items-center gap-1 text-[0.625rem] text-(--ui-text-tertiary)',
+                    children: [
+                      jsx('span', { className: 'shrink-0 font-mono', children: item.status }),
+                      jsx('span', { className: 'truncate', title: item.title, children: stripRole(item.title) || item.id })
+                    ]
+                  },
+                  item.id
+                )
+              )
+            ]
+          })
+        : null
+    ]
+  })
+}
+
+function OrkestraChip({ ctx }) {
+  const { data } = useBoard(ctx)
+  const n = (data && data.runningCount) || 0
+
+  return jsx('button', {
+    className: cn(
+      'inline-flex h-full items-center gap-1 px-1.5 text-[0.6875rem] transition-colors',
+      n > 0
+        ? 'text-(--ui-accent) hover:bg-(--chrome-action-hover)'
+        : 'text-(--ui-text-quaternary) hover:bg-(--chrome-action-hover) hover:text-(--ui-text-secondary)'
+    ),
+    type: 'button',
+    title: t('agents', { n }),
+    onClick: () => {
+      haptic('tap')
+      host.notify({ kind: 'info', message: t('agents', { n }) })
+    },
+    children: `⚙ ${n}`
+  })
+}
+
+export default {
+  id: ID,
+  name: 'Orkestra',
+  register(ctx) {
+    ctx.register({
+      id: 'pane',
+      area: 'panes',
+      title: 'orkestra',
+      order: 5,
+      data: { placement: 'right', width: '270px' },
+      render: () => jsx(OrkestraPane, { ctx })
+    })
+
+    ctx.register({
+      id: 'chip',
+      area: 'statusBar.right',
+      order: 120,
+      render: () => jsx(OrkestraChip, { ctx })
+    })
+  }
+}
