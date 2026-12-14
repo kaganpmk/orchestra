@@ -1,10 +1,11 @@
-"""Orkestra — live parallel-agent status for the Hermes desktop sidebar.
+"""Orchestra — live parallel-agent status for the Hermes desktop sidebar.
 
-Backend half. Mounted at ``/api/plugins/orkestra-durum/`` and served from inside
-the gateway process, so a poll costs one SQLite read and no extra process.
+Backend half. Mounted at ``/api/plugins/orchestra/`` and served from inside the
+gateway process, so a poll costs one SQLite read and no extra process.
 
 Every read opens ``kanban.db`` and ``state.db`` in ``mode=ro``: the dispatcher's
-write transactions are never blocked or joined.
+write transactions are never blocked or joined. Connections and session topics
+are cached, because a session's first user message never changes.
 
 What it returns
 ---------------
@@ -27,8 +28,8 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
-from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -36,25 +37,26 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
-# profile -> roles it can play. Order is the display order inside the box.
-ROLE_MAP = {
-    "arastirmaci": ["explorer", "oracle", "observer"],
-    "yazici": ["fixer", "designer"],
-    "denetci": ["proctor", "arbiter", "paladin", "hunter"],
+# Default profile -> roles map. Override with ``plugins.orchestra.profiles`` in
+# config.yaml when your worker profiles are named differently.
+DEFAULT_PROFILES: dict[str, list[str]] = {
+    "researcher": ["explorer", "oracle", "observer"],
+    "writer": ["fixer", "designer"],
+    "auditor": ["proctor", "arbiter", "paladin", "hunter"],
     "default": ["orchestrator"],
 }
 
 # Every role the panel knows about, in display order (orchestrator is the box header).
 SUB_ROLES = [
-    ("explorer", "arastirmaci"),
-    ("oracle", "arastirmaci"),
-    ("observer", "arastirmaci"),
-    ("fixer", "yazici"),
-    ("designer", "yazici"),
-    ("proctor", "denetci"),
-    ("arbiter", "denetci"),
-    ("paladin", "denetci"),
-    ("hunter", "denetci"),
+    ("explorer", "researcher"),
+    ("oracle", "researcher"),
+    ("observer", "researcher"),
+    ("fixer", "writer"),
+    ("designer", "writer"),
+    ("proctor", "auditor"),
+    ("arbiter", "auditor"),
+    ("paladin", "auditor"),
+    ("hunter", "auditor"),
 ]
 ALL_ROLES = ["orchestrator"] + [r for r, _ in SUB_ROLES]
 
@@ -69,6 +71,8 @@ SUPPORTED_LANGUAGES = (
 
 _ROLE_RE = re.compile(r"^\s*\[?([a-z]{4,12})\]?\s*[:\-–—]\s*", re.I)
 _SESSION_RE = re.compile(r"session:\s*([A-Za-z0-9_-]{6,})")
+
+# --------------------------------------------------------------------------- paths
 
 
 def _hermes_home() -> Path:
@@ -85,27 +89,67 @@ def _board_path() -> Path:
     return _hermes_home() / "kanban.db"
 
 
+# --------------------------------------------------------------------------- cache
+
+_CONN_LOCK = threading.Lock()
+_CONNS: dict[str, sqlite3.Connection] = {}
+_TOPICS: dict[str, str] = {}
+_CONFIG: dict[str, Any] = {"at": 0.0, "profiles": DEFAULT_PROFILES, "lang": "en"}
+
+
 def _connect(path: Path) -> sqlite3.Connection:
-    uri = f"file:{path.as_posix()}?mode=ro"
-    conn = sqlite3.connect(uri, uri=True, timeout=3.0)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """One read-only connection per database file, reused across polls."""
+    key = str(path)
+    with _CONN_LOCK:
+        conn = _CONNS.get(key)
+        if conn is not None:
+            return conn
+        uri = f"file:{path.as_posix()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=3.0, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        _CONNS[key] = conn
+        return conn
 
 
-def _language() -> str:
-    """``display.language`` from config.yaml — the language the app is running in."""
+def _reset_connections() -> None:
+    with _CONN_LOCK:
+        for conn in _CONNS.values():
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        _CONNS.clear()
+
+
+def _config() -> dict[str, Any]:
+    """``display.language`` and the profile map, re-read at most every 30 s."""
+    now = time.time()
+    if now - _CONFIG["at"] < 30:
+        return _CONFIG
+    profiles = DEFAULT_PROFILES
+    lang = "en"
     try:
         import yaml  # shipped with Hermes
 
         cfg = yaml.safe_load((_hermes_home() / "config.yaml").read_text(encoding="utf-8")) or {}
-        lang = str(((cfg.get("display") or {}).get("language")) or "").strip().lower()
+        raw_lang = str(((cfg.get("display") or {}).get("language")) or "").strip().lower()
+        if raw_lang in SUPPORTED_LANGUAGES:
+            lang = raw_lang
+        elif raw_lang.startswith("zh"):
+            lang = "zh-hant" if any(t in raw_lang for t in ("tw", "hk", "mo", "hant")) else "zh"
+        override = ((cfg.get("plugins") or {}).get("orchestra") or {}).get("profiles")
+        if isinstance(override, dict) and override:
+            merged = {k: [str(r) for r in v] for k, v in override.items() if isinstance(v, list) and v}
+            if merged:
+                profiles = merged
     except Exception:
-        lang = ""
-    if lang in SUPPORTED_LANGUAGES:
-        return lang
-    if lang.startswith("zh"):
-        return "zh-hant" if any(t in lang for t in ("tw", "hk", "mo", "hant")) else "zh"
-    return "en"
+        pass
+    _CONFIG.update({"at": now, "profiles": profiles, "lang": lang})
+    return _CONFIG
+
+
+def _profiles() -> dict[str, list[str]]:
+    return _config()["profiles"]
 
 
 def _role_of(title: str, assignee: str) -> str:
@@ -115,8 +159,11 @@ def _role_of(title: str, assignee: str) -> str:
         candidate = m.group(1).lower()
         if candidate in ALL_ROLES:
             return candidate
-    roles = ROLE_MAP.get(assignee) or []
+    roles = _profiles().get(assignee) or []
     return roles[0] if roles else (assignee or "?")
+
+
+# --------------------------------------------------------------------------- rows
 
 
 def _task_row(row: sqlite3.Row, now: float) -> dict[str, Any]:
@@ -180,19 +227,26 @@ def _message_text(raw: Any) -> str:
 
 
 def _session_topic(db_path: Path, session_id: str) -> str:
-    """First user message of the session — what the conversation is actually about."""
+    """First user message of the session — cached, it never changes."""
+    cached = _TOPICS.get(session_id)
+    if cached is not None:
+        return cached
     if not db_path.is_file() or not session_id:
         return ""
     try:
-        with closing(_connect(db_path)) as conn:
-            row = conn.execute(
-                "SELECT content FROM messages WHERE session_id=? AND role='user' "
-                "ORDER BY timestamp ASC, rowid ASC LIMIT 1",
-                (session_id,),
-            ).fetchone()
+        conn = _connect(db_path)
+        row = conn.execute(
+            "SELECT content FROM messages WHERE session_id=? AND role='user' "
+            "ORDER BY timestamp ASC, rowid ASC LIMIT 1",
+            (session_id,),
+        ).fetchone()
     except (sqlite3.Error, OSError):
+        _reset_connections()
         return ""
-    return _clean(_message_text(row["content"])) if row else ""
+    topic = _clean(_message_text(row["content"])) if row else ""
+    if topic:
+        _TOPICS[session_id] = topic
+    return topic
 
 
 def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
@@ -202,18 +256,19 @@ def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
         return []
     now = time.time()
     try:
-        with closing(_connect(db_path)) as conn:
-            rows = conn.execute(
-                """
-                SELECT id, title, source, started_at, last_activity_at,
-                       last_activity_description, message_count, model
-                  FROM sessions
-                 WHERE COALESCE(message_count, 0) > 0
-                 ORDER BY COALESCE(last_activity_at, started_at) DESC
-                 LIMIT 12
-                """
-            ).fetchall()
+        conn = _connect(db_path)
+        rows = conn.execute(
+            """
+            SELECT id, title, source, started_at, last_activity_at,
+                   last_activity_description, message_count, model
+              FROM sessions
+             WHERE COALESCE(message_count, 0) > 0
+             ORDER BY COALESCE(last_activity_at, started_at) DESC
+             LIMIT 12
+            """
+        ).fetchall()
     except (sqlite3.Error, OSError):
+        _reset_connections()
         return []
 
     out: list[dict[str, Any]] = []
@@ -259,7 +314,7 @@ def status(limit: int = 40) -> dict[str, Any]:
     path = _board_path()
     now = time.time()
     sessions = _live_sessions()
-    lang = _language()
+    lang = _config()["lang"]
     if not path.is_file():
         return {
             "ok": False,
@@ -275,32 +330,33 @@ def status(limit: int = 40) -> dict[str, Any]:
         }
 
     try:
-        with closing(_connect(path)) as conn:
-            cur = conn.execute(
-                """
-                SELECT id, title, body, assignee, status, priority, started_at, worker_started_at,
-                       last_heartbeat_at, model_override, provider_override, workspace_path,
-                       consecutive_failures, last_failure_error, goal_mode, session_id
-                  FROM tasks
-                 WHERE status IN ('running','review','ready','todo','blocked','scheduled')
-                 ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'review' THEN 1 WHEN 'blocked' THEN 2
-                                      WHEN 'ready' THEN 3 WHEN 'todo' THEN 4 ELSE 5 END,
-                          priority DESC, rowid DESC
-                 LIMIT ?
-                """,
-                (max(1, min(int(limit), 200)),),
-            )
-            tasks = [_task_row(r, now) for r in cur.fetchall()]
+        conn = _connect(path)
+        cur = conn.execute(
+            """
+            SELECT id, title, body, assignee, status, priority, started_at, worker_started_at,
+                   last_heartbeat_at, model_override, provider_override, workspace_path,
+                   consecutive_failures, last_failure_error, goal_mode, session_id
+              FROM tasks
+             WHERE status IN ('running','review','ready','todo','blocked','scheduled')
+             ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'review' THEN 1 WHEN 'blocked' THEN 2
+                                  WHEN 'ready' THEN 3 WHEN 'todo' THEN 4 ELSE 5 END,
+                      priority DESC, rowid DESC
+             LIMIT ?
+            """,
+            (max(1, min(int(limit), 200)),),
+        )
+        tasks = [_task_row(r, now) for r in cur.fetchall()]
 
-            counts = {s: 0 for s in LIVE_STATUSES}
-            for row in conn.execute("SELECT status, COUNT(*) AS n FROM tasks GROUP BY status"):
-                counts[row["status"]] = row["n"]
+        counts = {s: 0 for s in LIVE_STATUSES}
+        for row in conn.execute("SELECT status, COUNT(*) AS n FROM tasks GROUP BY status"):
+            counts[row["status"]] = row["n"]
 
-            done_today = conn.execute(
-                "SELECT COUNT(*) FROM tasks WHERE status='done' AND completed_at >= ?",
-                (now - 86400,),
-            ).fetchone()[0]
+        done_today = conn.execute(
+            "SELECT COUNT(*) FROM tasks WHERE status='done' AND completed_at >= ?",
+            (now - 86400,),
+        ).fetchone()[0]
     except (sqlite3.Error, OSError) as exc:
+        _reset_connections()
         return {
             "ok": False,
             "error": f"{type(exc).__name__}: {exc}",
@@ -344,7 +400,7 @@ def status(limit: int = 40) -> dict[str, Any]:
         "roster": roster,
         "queue": [t for t in tasks if t["status"] != "running"],
         "counts": {**counts, "done_24h": done_today},
-        "profile_roles": ROLE_MAP,
+        "profiles": _profiles(),
     }
 
 

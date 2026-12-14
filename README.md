@@ -1,4 +1,4 @@
-# Orkestra — live parallel-agent pane for Hermes
+# Orchestra — live parallel-agent pane for Hermes
 
 A right-sidebar pane for **Hermes Desktop** that shows what your parallel agents are doing *right now*.
 
@@ -7,7 +7,7 @@ sub-agents that are currently running — role, task and elapsed time. Hover a b
 place and read every task in full; click it to jump to that chat.
 
 ```
-┌ Orkestra ─────────────────────── 3 agents ┐
+┌ Orchestra ────────────────────── 3 agents ┐
 │ ready 1   review 0   blocked 0   24h 12   │
 │                                           │
 │ ● orchestrator                     4m 12s │
@@ -21,39 +21,65 @@ place and read every task in full; click it to jump to that chat.
 ## Install
 
 ```bash
-hermes plugins install https://github.com/<you>/orkestra-durum
+hermes plugins install https://github.com/kaganpmk/orchestra
 ```
 
-Then restart Hermes Desktop. The pane appears in the right sidebar; the status bar shows `⚙ N`.
+Then **restart Hermes Desktop**. The pane registers itself in the right sidebar and the status bar
+shows `⚙ N`. If the right sidebar is hidden, show it once (the sidebar toggle in the title bar) —
+the pane lives there.
 
-Manual install (no CLI): copy this folder to `%LOCALAPPDATA%\hermes\plugins\orkestra-durum\`
+Manual install: copy this folder to `%LOCALAPPDATA%\hermes\plugins\orchestra\`
 (`~/.local/share/hermes/plugins/` on Linux, `~/Library/Application Support/hermes/plugins/` on
 macOS) and restart. Hermes copies the `desktop/` half into the app's `desktop-plugins/` folder on
 its own.
 
-## Requirements
+## What it needs to show agents
 
 - Hermes Agent **>= 0.23.0** (desktop app).
-- The **kanban board** — the pane reads `kanban.db`. Without cards it simply shows the sessions.
+- The **kanban board** — the pane reads `kanban.db`. With no cards it still lists your live
+  sessions, just with `no sub-agent running`.
 - Card titles prefixed with the role, e.g. `arbiter: review the parser`. The prefix is what puts a
   card under the right role; without it the card falls back to its profile's first role.
+
+## Configuration
+
+Worker profiles are mapped to roles. The defaults are:
+
+```yaml
+plugins:
+  orchestra:
+    profiles:
+      researcher: [explorer, oracle, observer]
+      writer: [fixer, designer]
+      auditor: [proctor, arbiter, paladin, hunter]
+      default: [orchestrator]
+```
+
+If your profiles are named differently, override the map in `config.yaml` — the pane reads it at
+runtime (re-read every 30 s, no restart needed):
+
+```yaml
+plugins:
+  orchestra:
+    profiles:
+      arastirmaci: [explorer, oracle, observer]
+      yazici: [fixer, designer]
+      denetci: [proctor, arbiter, paladin, hunter]
+```
 
 ## How it works
 
 | Piece | Path | Runs in |
 |---|---|---|
 | UI | `desktop/plugin.js` | Desktop renderer, via `@hermes/plugin-sdk` |
-| API | `dashboard/plugin_api.py` | Gateway process, mounted at `/api/plugins/orkestra-durum/` |
+| API | `dashboard/plugin_api.py` | Gateway process, mounted at `/api/plugins/orchestra/` |
 
 The backend opens `kanban.db` and `state.db` **read-only** (`mode=ro`), so the dispatcher's write
 transactions are never blocked. It returns:
 
 - `sessions[]` — live chats with `topic` (the session's first user message) and `since_last`
 - `agents[]` — running cards with `role` and the `session` that opened it
-- `roster[]`, `counts`, `queue`
-
-The UI polls `/status` every 4 s and ticks its clocks locally once a second — no CLI is spawned, no
-process is started per poll.
+- `roster[]`, `counts`, `queue`, `lang`
 
 ### Session attribution
 
@@ -78,11 +104,11 @@ Measured on Windows 11, 16 GB, Hermes 0.23:
 
 | | |
 |---|---|
-| `/status` latency | **~12 ms** (3 runs: 11.7 / 12.2 / 12.3 ms) |
-| Poll interval | 4 s → ~0.3 % of one core |
+| `/status` latency | **~12 ms** warm (SQLite reads, connections and topics cached) |
+| Poll interval | 4 s while agents run, 12 s when idle, **paused** while the window is in the background |
 | Extra processes | **none** — the API runs inside the gateway |
 | UI cost | one small React tree, re-rendered once a second for the clocks |
-| Package size | ~21 KB of JS + ~12 KB of Python, no dependencies |
+| Package size | ~20 KB of JS + ~14 KB of Python, no dependencies |
 
 ## License
 

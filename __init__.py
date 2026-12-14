@@ -1,13 +1,13 @@
-"""Orkestra status plugin (backend half).
+"""Orchestra status plugin (backend half).
 
 The desktop sidebar pane reaches this plugin's routes under
-``/api/plugins/orkestra-durum/`` (see ``dashboard/plugin_api.py``). The agent
-half intentionally registers no hooks or tools: this plugin only reads state.
+``/api/plugins/orchestra/`` (see ``dashboard/plugin_api.py``). The agent half
+intentionally registers no hooks or tools: this plugin only reads state.
 """
 
 from __future__ import annotations
 
-PLUGIN_NAME = "orkestra-durum"
+PLUGIN_NAME = "orchestra"
 
 
 def register(ctx) -> None:

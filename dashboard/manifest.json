@@ -1,6 +1,6 @@
 {
-  "name": "orkestra-durum",
-  "label": "Orkestra",
+  "name": "orchestra",
+  "label": "Orchestra",
   "description": "Live parallel-agent status for the desktop sidebar pane",
   "version": "1.0.0",
   "api": "plugin_api.py"

@@ -1,5 +1,5 @@
 /**
- * Orkestra — live parallel-agent status for the Hermes desktop sidebar.
+ * Orchestra — live parallel-agent status for the Hermes desktop sidebar.
  *
  * One box per live chat session, titled with that session's real topic. Inside a
  * box only the sub-agents that are RUNNING right now are listed.
@@ -13,20 +13,21 @@
  * sees it and ticks every second; a sub-agent's clock starts at its
  * `started_at`. Nothing is fetched per tick.
  *
- * Data comes from this plugin's own backend (`/status`), which reads the kanban
- * board and the session store in read-only mode. No CLI is spawned.
+ * Cost control: the poll is 4 s while agents are running and 12 s when the board
+ * is idle, it stops entirely while the window is in the background, and the
+ * backend caches its SQLite connections and session topics.
  */
 
 import { Badge, cn, Codicon, haptic, host, StatusDot, useQuery } from '@hermes/plugin-sdk'
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { useEffect, useState } from 'react'
 
-const ID = 'orkestra-durum'
+const ID = 'orchestra'
 
 const ROLE_MAP = {
-  arastirmaci: 'explorer',
-  yazici: 'fixer',
-  denetci: 'proctor',
+  researcher: 'explorer',
+  writer: 'fixer',
+  auditor: 'proctor',
   default: 'orchestrator'
 }
 const ROLE_NAMES = ['explorer', 'oracle', 'observer', 'fixer', 'designer', 'proctor', 'arbiter', 'paladin', 'hunter']
@@ -83,7 +84,7 @@ function clean(text, limit = 110) {
   return out
 }
 
-/** "arbiter: asal/fib incelemesi" -> "arbiter"; falls back to the profile's first role. */
+/** "arbiter: review the parser" -> "arbiter"; falls back to the profile's first role. */
 function roleFromTitle(title, assignee) {
   const m = String(title || '').match(/^\s*\[?([a-z]{4,12})\]?\s*[:\-–—]\s*/i)
   const candidate = m && m[1].toLowerCase()
@@ -109,7 +110,7 @@ function openSession(id) {
 // id -> epoch ms. Seeded once, persisted, never reset by polling: `message_count`
 // grows on every assistant/tool message, so resetting on it made the timer jump
 // back to zero every few seconds.
-const CLOCK_KEY = 'orkestra-durum.clock.v1'
+const CLOCK_KEY = 'orchestra.clock.v1'
 const clock = new Map()
 let clockLoaded = false
 
@@ -153,19 +154,14 @@ function clockOf(id, backMs = 0) {
 
 // --------------------------------------------------------------------------- data
 
-async function fetchStatus(ctx) {
-  try {
-    const res = await ctx.rest('/status')
-    if (res && res.ok !== false) return res
-  } catch {
-    /* route not mounted yet */
-  }
-  return null
-}
-
 async function fetchBoard(ctx) {
-  const res = await fetchStatus(ctx)
-  if (!res) {
+  let res = null
+  try {
+    res = await ctx.rest('/status')
+  } catch {
+    res = null
+  }
+  if (!res || res.ok === false) {
     return { boxes: [], runningCount: 0, counts: {}, doneToday: 0, queue: [], lang: 'en' }
   }
 
@@ -201,7 +197,7 @@ async function fetchBoard(ctx) {
   if (orphans.length) {
     const target = boxes[0]
     if (target) target.agents = target.agents.concat(orphans)
-    else boxes.push({ id: 'genel', topic: '', status: 'working', startedAt: Date.now(), agents: orphans })
+    else boxes.push({ id: 'general', topic: '', status: 'working', startedAt: Date.now(), agents: orphans })
   }
 
   // A session that is not streaming right now can still own running cards.
@@ -231,10 +227,15 @@ async function fetchBoard(ctx) {
 
 function useBoard(ctx) {
   return useQuery({
-    queryKey: ['orkestra-durum', 'board'],
+    queryKey: ['orchestra', 'board'],
     queryFn: () => fetchBoard(ctx),
-    refetchInterval: 4000,
-    refetchIntervalInBackground: true,
+    // 4 s while agents are running, 12 s when the board is idle.
+    refetchInterval: query => {
+      const data = query && query.state && query.state.data
+      return data && data.runningCount > 0 ? 4000 : 12000
+    },
+    // No polling while the window is in the background.
+    refetchIntervalInBackground: false,
     staleTime: 2000
   })
 }
@@ -282,9 +283,7 @@ function SessionBox({ box, now, hovered, onHover }) {
     className: cn(
       'flex cursor-pointer flex-col gap-1 rounded-md border px-2 py-1.5 transition-colors',
       hovered ? 'bg-(--chrome-action-hover)' : '',
-      hovered
-        ? 'border-(--ui-text-primary)'
-        : 'border-(--ui-stroke-secondary)'
+      hovered ? 'border-(--ui-text-primary)' : 'border-(--ui-stroke-secondary)'
     ),
     title: t('clickToOpen'),
     onMouseEnter: () => onHover(box.id),
@@ -333,7 +332,7 @@ function SessionBox({ box, now, hovered, onHover }) {
   })
 }
 
-function OrkestraPane({ ctx }) {
+function OrchestraPane({ ctx }) {
   const { data } = useBoard(ctx)
   const boxes = (data && data.boxes) || []
   const counts = (data && data.counts) || {}
@@ -350,7 +349,7 @@ function OrkestraPane({ ctx }) {
         className: 'flex items-center gap-1.5',
         children: [
           jsx(Codicon, { name: 'server-process', size: '0.9rem', className: 'text-(--ui-text-tertiary)' }),
-          jsx('span', { className: 'text-[0.75rem] font-medium', children: 'Orkestra' }),
+          jsx('span', { className: 'text-[0.75rem] font-medium', children: 'Orchestra' }),
           jsx(Badge, { className: 'ml-auto tabular-nums', children: t('agents', { n: runningCount }) })
         ]
       }),
@@ -412,7 +411,7 @@ function OrkestraPane({ ctx }) {
   })
 }
 
-function OrkestraChip({ ctx }) {
+function OrchestraChip({ ctx }) {
   const { data } = useBoard(ctx)
   const n = (data && data.runningCount) || 0
 
@@ -435,22 +434,22 @@ function OrkestraChip({ ctx }) {
 
 export default {
   id: ID,
-  name: 'Orkestra',
+  name: 'Orchestra',
   register(ctx) {
     ctx.register({
       id: 'pane',
       area: 'panes',
-      title: 'orkestra',
+      title: 'orchestra',
       order: 5,
       data: { placement: 'right', width: '270px' },
-      render: () => jsx(OrkestraPane, { ctx })
+      render: () => jsx(OrchestraPane, { ctx })
     })
 
     ctx.register({
       id: 'chip',
       area: 'statusBar.right',
       order: 120,
-      render: () => jsx(OrkestraChip, { ctx })
+      render: () => jsx(OrchestraChip, { ctx })
     })
   }
 }
