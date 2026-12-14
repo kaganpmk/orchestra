@@ -181,6 +181,7 @@ def _task_row(row: sqlite3.Row, now: float) -> dict[str, Any]:
         "session": (row["session_id"] or (marker.group(1) if marker else "")),
         "status": row["status"],
         "priority": row["priority"],
+        "created_at": row["created_at"] or 0,
         "elapsed": int(now - started) if started else 0,
         "heartbeat_age": int(now - heartbeat) if heartbeat else None,
         "model": row["model_override"] or "",
@@ -249,6 +250,42 @@ def _session_topic(db_path: Path, session_id: str) -> str:
     return topic
 
 
+def _session_for_workspace(db_path: Path, workspace: str, ts: float) -> str:
+    """The session whose recent messages mention the card's workspace folder."""
+    if not db_path.is_file() or not workspace or not ts:
+        return ""
+    name = workspace.replace("\\", "/").rstrip("/").split("/")[-1]
+    if len(name) < 3:
+        return ""
+    try:
+        conn = _connect(db_path)
+        row = conn.execute(
+            "SELECT session_id FROM messages WHERE timestamp BETWEEN ? AND ? AND content LIKE ? "
+            "ORDER BY timestamp DESC LIMIT 1",
+            (ts - 900, ts, f"%{name}%"),
+        ).fetchone()
+    except (sqlite3.Error, OSError):
+        _reset_connections()
+        return ""
+    return str(row["session_id"]) if row else ""
+
+
+def _session_at(db_path: Path, ts: float) -> str:
+    """The session that was writing messages right before *ts* — the card's author."""
+    if not db_path.is_file() or not ts:
+        return ""
+    try:
+        conn = _connect(db_path)
+        row = conn.execute(
+            "SELECT session_id FROM messages WHERE timestamp <= ? ORDER BY timestamp DESC LIMIT 1",
+            (ts,),
+        ).fetchone()
+    except (sqlite3.Error, OSError):
+        _reset_connections()
+        return ""
+    return str(row["session_id"]) if row else ""
+
+
 def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
     """Live chat sessions of the launch profile, newest activity first."""
     db_path = _hermes_home() / "state.db"
@@ -289,6 +326,8 @@ def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
                 "status": "working" if age < 150 else "idle",
                 "elapsed": int(now - (row["started_at"] or last)),
                 "since_last": int(age),
+                "started_at": float(row["started_at"] or last),
+                "last_activity_at": float(last),
                 "model": row["model"] or "",
                 "messages": int(row["message_count"] or 0),
             }
@@ -333,7 +372,7 @@ def status(limit: int = 40) -> dict[str, Any]:
         conn = _connect(path)
         cur = conn.execute(
             """
-            SELECT id, title, body, assignee, status, priority, started_at, worker_started_at,
+            SELECT id, title, body, assignee, status, priority, created_at, started_at, worker_started_at,
                    last_heartbeat_at, model_override, provider_override, workspace_path,
                    consecutive_failures, last_failure_error, goal_mode, session_id
               FROM tasks
@@ -370,6 +409,37 @@ def status(limit: int = 40) -> dict[str, Any]:
         }
 
     running = [t for t in tasks if t["status"] == "running"]
+
+    # A card with no `session:` marker still has a creation time: give it to the
+    # session that was running and still alive at that moment (the newest such
+    # session wins). Without this a Rust card showed up under an unrelated chat.
+    for task in running:
+        if task.get("session"):
+            continue
+        created = float(task.get("created_at") or 0)
+        if not created:
+            continue
+        # 1) the session whose recent messages mention the card's workspace
+        state_db = _hermes_home() / "state.db"
+        owner = _session_for_workspace(state_db, str(task.get("workspace") or ""), created)
+        if owner and any(sess["id"] == owner for sess in sessions):
+            task["session"] = owner
+            continue
+        # 2) the session that was writing messages right before the card appeared
+        owner = _session_at(state_db, created)
+        if owner and any(sess["id"] == owner for sess in sessions):
+            task["session"] = owner
+            continue
+        # 2) otherwise the newest session that was alive at that moment
+        best = None
+        for sess in sessions:
+            start = float(sess.get("started_at") or 0)
+            end = float(sess.get("last_activity_at") or start)
+            if start <= created <= end and (best is None or start > float(best.get("started_at") or 0)):
+                best = sess
+        if best:
+            task["session"] = best["id"]
+
     by_role: dict[str, dict[str, Any]] = {}
     for task in running:
         by_role.setdefault(task["role"], task)
