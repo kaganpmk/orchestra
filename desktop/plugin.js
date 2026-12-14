@@ -35,23 +35,23 @@ const ROLE_NAMES = ['explorer', 'oracle', 'observer', 'fixer', 'designer', 'proc
 // --------------------------------------------------------------------------- i18n
 // Every language Hermes ships a catalog for (agent/i18n.py SUPPORTED_LANGUAGES).
 const STRINGS = {
-  en: { agents: '{n} agents', ready: 'ready', review: 'review', blocked: 'blocked', done24: '24h', noSub: 'no sub-agent running', noSession: 'No active session', queued: 'Queued', sinceLast: 'since last message', clickToOpen: 'click to open the chat', min: 'm', hour: 'h' },
-  tr: { agents: '{n} ajan', ready: 'hazır', review: 'inceleme', blocked: 'bloklu', done24: '24s', noSub: 'çalışan alt ajan yok', noSession: 'Aktif oturum yok', queued: 'Sırada', sinceLast: 'son mesajdan bu yana', clickToOpen: 'sohbete gitmek için tıkla', min: 'dk', hour: 'sa' },
-  de: { agents: '{n} Agenten', ready: 'bereit', review: 'Prüfung', blocked: 'blockiert', done24: '24 Std', noSub: 'kein Sub-Agent aktiv', noSession: 'Keine aktive Sitzung', queued: 'Warteschlange', sinceLast: 'seit der letzten Nachricht', clickToOpen: 'zum Öffnen des Chats klicken', min: 'Min', hour: 'Std' },
-  es: { agents: '{n} agentes', ready: 'listo', review: 'revisión', blocked: 'bloqueado', done24: '24 h', noSub: 'ningún subagente activo', noSession: 'Sin sesión activa', queued: 'En cola', sinceLast: 'desde el último mensaje', clickToOpen: 'clic para abrir el chat', min: 'min', hour: 'h' },
-  fr: { agents: '{n} agents', ready: 'prêt', review: 'revue', blocked: 'bloqué', done24: '24 h', noSub: 'aucun sous-agent actif', noSession: 'Aucune session active', queued: 'En attente', sinceLast: 'depuis le dernier message', clickToOpen: 'cliquer pour ouvrir la discussion', min: 'min', hour: 'h' },
-  it: { agents: '{n} agenti', ready: 'pronto', review: 'revisione', blocked: 'bloccato', done24: '24 h', noSub: 'nessun sub-agente attivo', noSession: 'Nessuna sessione attiva', queued: 'In coda', sinceLast: "dall'ultimo messaggio", clickToOpen: 'clicca per aprire la chat', min: 'min', hour: 'h' },
-  pt: { agents: '{n} agentes', ready: 'pronto', review: 'revisão', blocked: 'bloqueado', done24: '24 h', noSub: 'nenhum subagente ativo', noSession: 'Nenhuma sessão ativa', queued: 'Na fila', sinceLast: 'desde a última mensagem', clickToOpen: 'clique para abrir a conversa', min: 'min', hour: 'h' },
-  ru: { agents: '{n} агентов', ready: 'готово', review: 'проверка', blocked: 'заблокировано', done24: '24 ч', noSub: 'нет активных субагентов', noSession: 'Нет активной сессии', queued: 'В очереди', sinceLast: 'с последнего сообщения', clickToOpen: 'нажмите, чтобы открыть чат', min: 'мин', hour: 'ч' },
-  uk: { agents: '{n} агентів', ready: 'готово', review: 'перевірка', blocked: 'заблоковано', done24: '24 год', noSub: 'немає активних субагентів', noSession: 'Немає активної сесії', queued: 'У черзі', sinceLast: 'з останнього повідомлення', clickToOpen: 'натисніть, щоб відкрити чат', min: 'хв', hour: 'год' },
-  ar: { agents: '{n} وكلاء', ready: 'جاهز', review: 'مراجعة', blocked: 'محظور', done24: '24 ساعة', noSub: 'لا يوجد وكيل فرعي نشط', noSession: 'لا توجد جلسة نشطة', queued: 'في الانتظار', sinceLast: 'منذ آخر رسالة', clickToOpen: 'انقر لفتح المحادثة', min: 'د', hour: 'س' },
-  ja: { agents: '{n} エージェント', ready: '待機', review: 'レビュー', blocked: 'ブロック', done24: '24時間', noSub: '実行中のサブエージェントなし', noSession: 'アクティブなセッションなし', queued: '待ち行列', sinceLast: '最後のメッセージから', clickToOpen: 'クリックでチャットを開く', min: '分', hour: '時間' },
-  ko: { agents: '{n} 에이전트', ready: '대기', review: '검토', blocked: '차단됨', done24: '24시간', noSub: '실행 중인 하위 에이전트 없음', noSession: '활성 세션 없음', queued: '대기열', sinceLast: '마지막 메시지 이후', clickToOpen: '클릭하여 채팅 열기', min: '분', hour: '시간' },
-  zh: { agents: '{n} 个代理', ready: '就绪', review: '审核', blocked: '阻塞', done24: '24小时', noSub: '没有运行中的子代理', noSession: '没有活动会话', queued: '排队中', sinceLast: '距最后一条消息', clickToOpen: '点击打开对话', min: '分', hour: '小时' },
-  'zh-hant': { agents: '{n} 個代理', ready: '就緒', review: '審核', blocked: '阻塞', done24: '24小時', noSub: '沒有執行中的子代理', noSession: '沒有活動工作階段', queued: '排隊中', sinceLast: '距最後一則訊息', clickToOpen: '點擊開啟對話', min: '分', hour: '小時' },
-  hu: { agents: '{n} ügynök', ready: 'kész', review: 'ellenőrzés', blocked: 'blokkolt', done24: '24 óra', noSub: 'nincs futó alügynök', noSession: 'Nincs aktív munkamenet', queued: 'Sorban', sinceLast: 'az utolsó üzenet óta', clickToOpen: 'kattints a beszélgetés megnyitásához', min: 'perc', hour: 'óra' },
-  af: { agents: '{n} agente', ready: 'gereed', review: 'hersiening', blocked: 'geblokkeer', done24: '24 u', noSub: 'geen subagent aktief nie', noSession: 'Geen aktiewe sessie nie', queued: 'In die ry', sinceLast: 'sedert die laaste boodskap', clickToOpen: 'klik om die gesprek oop te maak', min: 'min', hour: 'uur' },
-  ga: { agents: '{n} gníomhaire', ready: 'réidh', review: 'athbhreithniú', blocked: 'blocáilte', done24: '24 u', noSub: 'níl aon fho-ghníomhaire ag rith', noSession: 'Níl aon seisiún gníomhach', queued: 'Sa scuaine', sinceLast: 'ón teachtaireacht dheireanach', clickToOpen: 'cliceáil chun an comhrá a oscailt', min: 'nóim', hour: 'u' }
+  en: { agents: '{n} agents', ready: 'ready', review: 'review', blocked: 'blocked', done24: '24h', noSub: 'no sub-agent running', noSession: 'No active session', queued: 'Queued', sinceLast: 'since last message', clickToOpen: 'click to open the chat', min: 'm', hour: 'h', otherSession: 'other session' },
+  tr: { agents: '{n} ajan', ready: 'hazır', review: 'inceleme', blocked: 'bloklu', done24: '24s', noSub: 'çalışan alt ajan yok', noSession: 'Aktif oturum yok', queued: 'Sırada', sinceLast: 'son mesajdan bu yana', clickToOpen: 'sohbete gitmek için tıkla', min: 'dk', hour: 'sa', otherSession: 'diğer oturum' },
+  de: { agents: '{n} Agenten', ready: 'bereit', review: 'Prüfung', blocked: 'blockiert', done24: '24 Std', noSub: 'kein Sub-Agent aktiv', noSession: 'Keine aktive Sitzung', queued: 'Warteschlange', sinceLast: 'seit der letzten Nachricht', clickToOpen: 'zum Öffnen des Chats klicken', min: 'Min', hour: 'Std', otherSession: 'andere Sitzung' },
+  es: { agents: '{n} agentes', ready: 'listo', review: 'revisión', blocked: 'bloqueado', done24: '24 h', noSub: 'ningún subagente activo', noSession: 'Sin sesión activa', queued: 'En cola', sinceLast: 'desde el último mensaje', clickToOpen: 'clic para abrir el chat', min: 'min', hour: 'h', otherSession: 'otra sesión' },
+  fr: { agents: '{n} agents', ready: 'prêt', review: 'revue', blocked: 'bloqué', done24: '24 h', noSub: 'aucun sous-agent actif', noSession: 'Aucune session active', queued: 'En attente', sinceLast: 'depuis le dernier message', clickToOpen: 'cliquer pour ouvrir la discussion', min: 'min', hour: 'h', otherSession: 'autre session' },
+  it: { agents: '{n} agenti', ready: 'pronto', review: 'revisione', blocked: 'bloccato', done24: '24 h', noSub: 'nessun sub-agente attivo', noSession: 'Nessuna sessione attiva', queued: 'In coda', sinceLast: "dall'ultimo messaggio", clickToOpen: 'clicca per aprire la chat', min: 'min', hour: 'h', otherSession: 'altra sessione' },
+  pt: { agents: '{n} agentes', ready: 'pronto', review: 'revisão', blocked: 'bloqueado', done24: '24 h', noSub: 'nenhum subagente ativo', noSession: 'Nenhuma sessão ativa', queued: 'Na fila', sinceLast: 'desde a última mensagem', clickToOpen: 'clique para abrir a conversa', min: 'min', hour: 'h', otherSession: 'outra sessão' },
+  ru: { agents: '{n} агентов', ready: 'готово', review: 'проверка', blocked: 'заблокировано', done24: '24 ч', noSub: 'нет активных субагентов', noSession: 'Нет активной сессии', queued: 'В очереди', sinceLast: 'с последнего сообщения', clickToOpen: 'нажмите, чтобы открыть чат', min: 'мин', hour: 'ч', otherSession: 'другая сессия' },
+  uk: { agents: '{n} агентів', ready: 'готово', review: 'перевірка', blocked: 'заблоковано', done24: '24 год', noSub: 'немає активних субагентів', noSession: 'Немає активної сесії', queued: 'У черзі', sinceLast: 'з останнього повідомлення', clickToOpen: 'натисніть, щоб відкрити чат', min: 'хв', hour: 'год', otherSession: 'інша сесія' },
+  ar: { agents: '{n} وكلاء', ready: 'جاهز', review: 'مراجعة', blocked: 'محظور', done24: '24 ساعة', noSub: 'لا يوجد وكيل فرعي نشط', noSession: 'لا توجد جلسة نشطة', queued: 'في الانتظار', sinceLast: 'منذ آخر رسالة', clickToOpen: 'انقر لفتح المحادثة', min: 'د', hour: 'س', otherSession: 'جلسة أخرى' },
+  ja: { agents: '{n} エージェント', ready: '待機', review: 'レビュー', blocked: 'ブロック', done24: '24時間', noSub: '実行中のサブエージェントなし', noSession: 'アクティブなセッションなし', queued: '待ち行列', sinceLast: '最後のメッセージから', clickToOpen: 'クリックでチャットを開く', min: '分', hour: '時間', otherSession: '別のセッション' },
+  ko: { agents: '{n} 에이전트', ready: '대기', review: '검토', blocked: '차단됨', done24: '24시간', noSub: '실행 중인 하위 에이전트 없음', noSession: '활성 세션 없음', queued: '대기열', sinceLast: '마지막 메시지 이후', clickToOpen: '클릭하여 채팅 열기', min: '분', hour: '시간', otherSession: '다른 세션' },
+  zh: { agents: '{n} 个代理', ready: '就绪', review: '审核', blocked: '阻塞', done24: '24小时', noSub: '没有运行中的子代理', noSession: '没有活动会话', queued: '排队中', sinceLast: '距最后一条消息', clickToOpen: '点击打开对话', min: '分', hour: '小时', otherSession: '其他会话' },
+  'zh-hant': { agents: '{n} 個代理', ready: '就緒', review: '審核', blocked: '阻塞', done24: '24小時', noSub: '沒有執行中的子代理', noSession: '沒有活動工作階段', queued: '排隊中', sinceLast: '距最後一則訊息', clickToOpen: '點擊開啟對話', min: '分', hour: '小時', otherSession: '其他工作階段' },
+  hu: { agents: '{n} ügynök', ready: 'kész', review: 'ellenőrzés', blocked: 'blokkolt', done24: '24 óra', noSub: 'nincs futó alügynök', noSession: 'Nincs aktív munkamenet', queued: 'Sorban', sinceLast: 'az utolsó üzenet óta', clickToOpen: 'kattints a beszélgetés megnyitásához', min: 'perc', hour: 'óra', otherSession: 'másik munkamenet' },
+  af: { agents: '{n} agente', ready: 'gereed', review: 'hersiening', blocked: 'geblokkeer', done24: '24 u', noSub: 'geen subagent aktief nie', noSession: 'Geen aktiewe sessie nie', queued: 'In die ry', sinceLast: 'sedert die laaste boodskap', clickToOpen: 'klik om die gesprek oop te maak', min: 'min', hour: 'uur', otherSession: 'ander sessie' },
+  ga: { agents: '{n} gníomhaire', ready: 'réidh', review: 'athbhreithniú', blocked: 'blocáilte', done24: '24 u', noSub: 'níl aon fho-ghníomhaire ag rith', noSession: 'Níl aon seisiún gníomhach', queued: 'Sa scuaine', sinceLast: 'ón teachtaireacht dheireanach', clickToOpen: 'cliceáil chun an comhrá a oscailt', min: 'nóim', hour: 'u', otherSession: 'seisiún eile' }
 }
 
 let lang = 'en'
@@ -195,12 +195,18 @@ async function fetchBoard(ctx) {
     agents: running.filter(a => a.sessionId && a.sessionId === s.id)
   }))
 
-  // Cards with no session marker belong to the chat the user is looking at.
+  // Cards with no session marker cannot be attributed: give them their own box
+  // instead of guessing a session (a Rust card used to show up under the chat
+  // that happened to be first).
   const orphans = running.filter(a => !a.sessionId)
   if (orphans.length) {
-    const target = boxes[0]
-    if (target) target.agents = target.agents.concat(orphans)
-    else boxes.push({ id: 'general', topic: '', status: 'working', startedAt: Date.now(), agents: orphans })
+    boxes.push({
+      id: 'other',
+      topic: t('otherSession'),
+      status: 'working',
+      startedAt: clockOf('s:other', 0),
+      agents: orphans
+    })
   }
 
   // A session that is not streaming right now can still own running cards.
@@ -257,14 +263,14 @@ function useTick(active) {
 
 function AgentRow({ agent, now, hovered, last }) {
   return jsxs('div', {
-    className: 'flex items-start gap-1 py-[1px]',
+    className: 'flex items-start py-[1px]',
     children: [
       jsx('span', {
-        className: 'shrink-0 select-none font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
-        children: last ? '└─' : '├─'
+        className: 'shrink-0 select-none whitespace-pre font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
+        children: last ? '└─ ' : '├─ '
       }),
       jsx('span', {
-        className: 'w-[3.4rem] shrink-0 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
+        className: 'w-[3.2rem] shrink-0 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
         children: agent.role
       }),
       jsx('span', {
@@ -276,7 +282,7 @@ function AgentRow({ agent, now, hovered, last }) {
         children: stripRole(agent.title) || agent.id
       }),
       jsx('span', {
-        className: 'shrink-0 font-mono text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
+        className: 'ml-1 shrink-0 font-mono text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
         children: fmtElapsed((now - agent.startedAt) / 1000)
       })
     ]
