@@ -1,22 +1,14 @@
-# Orchestra — live parallel-agent pane for Hermes
+# Orchestra
 
-A right-sidebar pane for **Hermes Desktop** that shows what your parallel agents are doing *right now*.
-
-One box per live chat session, titled with that session's real topic. Inside the box, only the
-sub-agents that are currently running — role, task and elapsed time. Hover a box to expand it in
+**A live parallel-agent pane for Hermes Desktop.** One box per chat session, and inside it only the
+sub-agents that are running right now — role, task and elapsed time. Hover a box to expand it in
 place and read every task in full; click it to jump to that chat.
 
-```
-┌ Orchestra ────────────────────── 3 agents ┐
-│ ready 1   review 0   blocked 0   24h 12   │
-│                                           │
-│ ● orchestrator                     4m 12s │
-│   kanka sa bizim paralel ajanlar…         │
-│   │ ● explorer   pamuktech repo özeti 12s │
-│   │ ● fixer      gcd betiği           9s  │
-│   │ ● proctor    sır taraması         9s  │
-└───────────────────────────────────────────┘
-```
+![The Orchestra pane in the Hermes sidebar](docs/panel.png)
+
+![Sub-agents running under a session](docs/agents.png)
+
+---
 
 ## Install
 
@@ -24,16 +16,24 @@ place and read every task in full; click it to jump to that chat.
 hermes plugins install https://github.com/kaganpmk/orchestra
 ```
 
-Then **restart Hermes Desktop**. The pane registers itself in the right sidebar and the status bar
-shows `⚙ N`. If the right sidebar is hidden, show it once (the sidebar toggle in the title bar) —
-the pane lives there.
+Then three short steps:
 
-Manual install: copy this folder to `%LOCALAPPDATA%\hermes\plugins\orchestra\`
+1. **Restart Hermes Desktop.** The desktop half of the plugin loads at startup.
+2. **Capabilities → Plugins → Orchestra → enable.** New plugins arrive disabled; skip this and the
+   pane never appears.
+3. If the pane is still not on screen: **Layout editor → double-click** (resets the layout and
+   places every registered pane).
+
+The status bar also gets a `⚙ N` chip with the running-agent count.
+
+### Manual install
+
+Copy this folder to `%LOCALAPPDATA%\hermes\plugins\orchestra\`
 (`~/.local/share/hermes/plugins/` on Linux, `~/Library/Application Support/hermes/plugins/` on
 macOS) and restart. Hermes copies the `desktop/` half into the app's `desktop-plugins/` folder on
 its own.
 
-## What it needs to show agents
+## Requirements
 
 - Hermes Agent **>= 0.23.0** (desktop app).
 - The **kanban board** — the pane reads `kanban.db`. With no cards it still lists your live
@@ -43,7 +43,7 @@ its own.
 
 ## Configuration
 
-Worker profiles are mapped to roles. The defaults are:
+Worker profiles are mapped to roles. Defaults:
 
 ```yaml
 plugins:
@@ -55,8 +55,8 @@ plugins:
       default: [orchestrator]
 ```
 
-If your profiles are named differently, override the map in `config.yaml` — the pane reads it at
-runtime (re-read every 30 s, no restart needed):
+If your profiles are named differently, override the map in `config.yaml` — it is re-read every
+30 seconds, no restart needed:
 
 ```yaml
 plugins:
@@ -81,17 +81,14 @@ transactions are never blocked. It returns:
 - `agents[]` — running cards with `role` and the `session` that opened it
 - `roster[]`, `counts`, `queue`, `lang`
 
-### Session attribution
+### Which session owns a card
 
-`tasks.session_id` is empty in practice, so a card is matched to its session through a marker in the
-card body:
+`tasks.session_id` is empty in practice, so a card is matched to its session in this order:
 
-```html
-<!-- session:local-0cfac32b… -->
-```
-
-Write it when you open the card (a one-line wrapper around `hermes kanban create` is enough). Cards
-without a marker are shown under the first live session.
+1. a `<!-- session:<id> -->` marker in the card body (exact — write it when you open the card),
+2. the card's **workspace**: the session whose recent messages mention that folder,
+3. the session that was writing messages right before the card appeared,
+4. otherwise the card gets its own `other session` box — never a guessed parent.
 
 ## Languages
 
@@ -104,12 +101,17 @@ Measured on Windows 11, 16 GB, Hermes 0.23:
 
 | | |
 |---|---|
-| `/status` latency | **~12 ms** warm (SQLite reads, connections and topics cached) |
+| `/status` latency | **0.27 ms** (200-call average; connections and topics cached) |
+| Load | 15 calls/min → **4.1 ms/min** ≈ 0.007 % of one core |
 | Poll interval | 4 s while agents run, 12 s when idle, **paused** while the window is in the background |
 | Extra processes | **none** — the API runs inside the gateway |
 | UI cost | one small React tree, re-rendered once a second for the clocks |
-| Package size | ~20 KB of JS + ~14 KB of Python, no dependencies |
+| Package size | ~22 KB of JS + ~17 KB of Python, no dependencies |
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+---
+
+[Türkçe README](README.tr.md)

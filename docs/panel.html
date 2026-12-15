@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orchestra panel</title>
+<style>
+  :root{
+    --bg:#0e0e10; --card:#141416; --stroke:#2a2a2e; --stroke-strong:#e8e8ea;
+    --text:#e9e9ec; --muted:#8b8b93; --dim:#5f5f68; --accent:#7ee2a8;
+    --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:var(--font);color:var(--text);
+       display:flex;justify-content:center;padding:18px}
+  .pane{width:270px;display:flex;flex-direction:column;gap:8px}
+  .head{display:flex;align-items:center;gap:6px}
+  .head .title{font-size:12px;font-weight:500}
+  .badge{margin-left:auto;font-size:10px;padding:1px 6px;border-radius:999px;
+         background:#1e1e22;color:var(--muted);font-variant-numeric:tabular-nums}
+  .counts{display:flex;gap:6px;font-size:9px;color:var(--dim)}
+  .box{border:1px solid var(--stroke);border-radius:6px;padding:6px 8px;
+       display:flex;flex-direction:column;gap:2px;background:var(--card)}
+  .box.focus{border-color:var(--stroke-strong);background:#1a1a1d}
+  .row{display:flex;align-items:center;gap:6px}
+  .dot{width:6px;height:6px;border-radius:999px;background:var(--accent);flex:none}
+  .who{font-size:11px;font-weight:500}
+  .time{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--dim)}
+  .topic{font-size:11px;color:var(--muted);padding-left:12px;line-height:1.35}
+  .tree{display:flex;flex-direction:column;margin-top:2px}
+  .leaf{display:flex;align-items:flex-start;font-size:10px;line-height:1.4}
+  .branch{font-family:var(--mono);color:var(--dim);white-space:pre;flex:none}
+  .role{font-family:var(--mono);color:var(--accent);width:3.2rem;flex:none}
+  .task{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .leaf .time{margin-left:4px}
+  .empty{font-size:9px;color:var(--dim);display:flex;gap:4px;margin-top:2px}
+  .queued{border-top:1px solid var(--stroke);padding-top:6px;display:flex;flex-direction:column;gap:2px}
+  .queued .lbl{font-size:9px;text-transform:uppercase;color:var(--dim);letter-spacing:.04em}
+  .queued .item{display:flex;gap:4px;font-size:10px;color:var(--muted)}
+  .queued .st{font-family:var(--mono);color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="pane">
+  <div class="head">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8b8b93" stroke-width="1.2">
+      <rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 6h6M5 9h4"/>
+    </svg>
+    <span class="title">Orchestra</span>
+    <span class="badge">3 agents</span>
+  </div>
+  <div class="counts"><span>ready 1</span><span>review 0</span><span>blocked 0</span><span>24h 12</span></div>
+
+  <div class="box focus">
+    <div class="row">
+      <span class="dot"></span><span class="who">orchestrator</span>
+      <span class="time">4m 12s</span>
+    </div>
+    <div class="topic">Refactor the auth middleware and ship the viewer login</div>
+    <div class="tree">
+      <div class="leaf"><span class="branch">├─ </span><span class="role">explorer</span><span class="task">map the auth middleware call sites</span><span class="time">1m 04s</span></div>
+      <div class="leaf"><span class="branch">├─ </span><span class="role">fixer</span><span class="task">role v2 identity check + viewer login</span><span class="time">3m 51s</span></div>
+      <div class="leaf"><span class="branch">└─ </span><span class="role">proctor</span><span class="task">audit the new login path for token leaks</span><span class="time">0m 38s</span></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="row">
+      <span class="dot"></span><span class="who">orchestrator</span>
+      <span class="time">1m 20s</span>
+    </div>
+    <div class="topic">Wire the sensor reader into the Rust agent core</div>
+    <div class="tree">
+      <div class="leaf"><span class="branch">└─ </span><span class="role">fixer</span><span class="task">Rust agent core: sensors + 6-digit code + CLI</span><span class="time">2m 17s</span></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="row">
+      <span class="dot" style="background:#5f5f68"></span><span class="who">orchestrator</span>
+      <span class="time">0m 46s</span>
+    </div>
+    <div class="topic">Check whether the parallel agents are visible on the board</div>
+    <div class="empty"><span class="branch">└─ </span><span>no sub-agent running</span></div>
+  </div>
+
+  <div class="queued">
+    <div class="lbl">Queued</div>
+    <div class="item"><span class="st">ready</span><span>designer: settings panel layout</span></div>
+  </div>
+</div>
+</body>
+</html>
