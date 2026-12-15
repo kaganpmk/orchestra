@@ -107,6 +107,20 @@ Windows 11, 16 GB, Hermes 0.23 üzerinde ölçüldü:
 | Arayüz maliyeti | Küçük bir React ağacı, sayaçlar için saniyede bir yeniden çizim |
 | Paket boyutu | ~22 KB JS + ~17 KB Python, bağımlılık yok |
 
+## Kaldırma
+
+```bash
+hermes plugins remove orchestra
+```
+
+Bu komut `plugins/orchestra/` klasörünü siler ve `plugins.enabled` listesinden çıkarır. Geriye iki
+iz kalır, ikisi de zararsız ama temizlemek kolay:
+
+- `desktop-plugins/orchestra/` — uygulama bir sonraki açılışta budar; kalırsa klasörü elle sil.
+- `config.yaml` içindeki `plugins.orchestra` bloğu (profil eşlemen) — `hermes config unset plugins.orchestra`.
+
+Sonra Hermes Desktop'ı yeniden başlat: panel ve `⚙ N` rozeti gider.
+
 ## Lisans
 
 MIT — bkz. [LICENSE](LICENSE).

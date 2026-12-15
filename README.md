@@ -108,6 +108,20 @@ Measured on Windows 11, 16 GB, Hermes 0.23:
 | UI cost | one small React tree, re-rendered once a second for the clocks |
 | Package size | ~22 KB of JS + ~17 KB of Python, no dependencies |
 
+## Uninstall
+
+```bash
+hermes plugins remove orchestra
+```
+
+That deletes `plugins/orchestra/` and drops the entry from `plugins.enabled`. Two leftovers are
+harmless but easy to clear:
+
+- `desktop-plugins/orchestra/` — the app prunes it on the next start; delete the folder if it stays.
+- the `plugins.orchestra` block in `config.yaml` (your profile map) — `hermes config unset plugins.orchestra`.
+
+Restart Hermes Desktop afterwards: the pane and the `⚙ N` chip are gone.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
