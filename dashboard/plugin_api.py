@@ -286,36 +286,61 @@ def _session_at(db_path: Path, ts: float) -> str:
     return str(row["session_id"]) if row else ""
 
 
-def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
-    """Live chat sessions of the launch profile, newest activity first."""
+def _live_sessions(limit: int = 4, extra_ids: set[str] | None = None) -> list[dict[str, Any]]:
+    """Live chat sessions of the launch profile, newest activity first.
+
+    ``extra_ids`` are sessions that stay listed even when their last message is
+    older than the activity window. A chat whose main agent is idle but whose
+    sub-agent still runs writes no messages, so the age filter used to drop it
+    and its card fell to whichever chat happened to be active.
+    """
     db_path = _hermes_home() / "state.db"
     if not db_path.is_file():
         return []
+    extra = {str(i) for i in (extra_ids or ()) if i}
     now = time.time()
+    cols = (
+        "id, title, source, started_at, last_activity_at, "
+        "last_activity_description, message_count, model"
+    )
     try:
         conn = _connect(db_path)
-        rows = conn.execute(
-            """
-            SELECT id, title, source, started_at, last_activity_at,
-                   last_activity_description, message_count, model
-              FROM sessions
-             WHERE COALESCE(message_count, 0) > 0
-             ORDER BY COALESCE(last_activity_at, started_at) DESC
-             LIMIT 12
-            """
-        ).fetchall()
+        rows = list(
+            conn.execute(
+                f"""
+                SELECT {cols}
+                  FROM sessions
+                 WHERE COALESCE(message_count, 0) > 0
+                 ORDER BY COALESCE(last_activity_at, started_at) DESC
+                 LIMIT 12
+                """
+            ).fetchall()
+        )
+        if extra:
+            marks = ",".join("?" * len(extra))
+            rows += conn.execute(
+                f"SELECT {cols} FROM sessions WHERE id IN ({marks})", tuple(extra)
+            ).fetchall()
     except (sqlite3.Error, OSError):
         _reset_connections()
         return []
 
     out: list[dict[str, Any]] = []
-    for row in rows:
+    seen: set[str] = set()
+    for row in sorted(
+        rows, key=lambda r: (r["last_activity_at"] or r["started_at"] or 0), reverse=True
+    ):
+        sid = str(row["id"])
+        if sid in seen:
+            continue
+        seen.add(sid)
         source = (row["source"] or "").lower()
         if source in INTERNAL_SOURCES:
             continue
         last = row["last_activity_at"] or row["started_at"] or 0
         age = now - last
-        if age > 180:  # 3 min: an idle chat is not an active session
+        pinned = sid in extra
+        if age > 180 and not pinned:  # 3 min: an idle chat is not an active session
             continue
         topic = _clean(row["title"] or "") or _session_topic(db_path, row["id"])
         out.append(
@@ -323,7 +348,8 @@ def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
                 "id": row["id"],
                 "topic": topic or "",
                 "source": source or "chat",
-                "status": "working" if age < 150 else "idle",
+                "status": "waiting" if pinned and age > 180 else ("working" if age < 150 else "idle"),
+                "waiting": bool(pinned and age > 180),
                 "elapsed": int(now - (row["started_at"] or last)),
                 "since_last": int(age),
                 "started_at": float(row["started_at"] or last),
@@ -332,7 +358,7 @@ def _live_sessions(limit: int = 4) -> list[dict[str, Any]]:
                 "messages": int(row["message_count"] or 0),
             }
         )
-        if len(out) >= limit:
+        if len(out) >= limit and not pinned:
             break
     return out
 
@@ -352,9 +378,9 @@ def status(limit: int = 40) -> dict[str, Any]:
     """Live board state: the orchestrator session, its sub-agents, then the queue."""
     path = _board_path()
     now = time.time()
-    sessions = _live_sessions()
     lang = _config()["lang"]
     if not path.is_file():
+        sessions = _live_sessions()
         return {
             "ok": False,
             "error": "kanban.db not found",
@@ -396,6 +422,7 @@ def status(limit: int = 40) -> dict[str, Any]:
         ).fetchone()[0]
     except (sqlite3.Error, OSError) as exc:
         _reset_connections()
+        sessions = _live_sessions()
         return {
             "ok": False,
             "error": f"{type(exc).__name__}: {exc}",
@@ -413,6 +440,11 @@ def status(limit: int = 40) -> dict[str, Any]:
     # A card with no `session:` marker still has a creation time: give it to the
     # session that was running and still alive at that moment (the newest such
     # session wins). Without this a Rust card showed up under an unrelated chat.
+    #
+    # Owners are resolved *before* the session list is built: a chat that is only
+    # waiting on its sub-agent writes no messages, so the age filter dropped it
+    # and its card landed on whatever chat happened to be active.
+    state_db = _hermes_home() / "state.db"
     for task in running:
         if task.get("session"):
             continue
@@ -420,25 +452,28 @@ def status(limit: int = 40) -> dict[str, Any]:
         if not created:
             continue
         # 1) the session whose recent messages mention the card's workspace
-        state_db = _hermes_home() / "state.db"
         owner = _session_for_workspace(state_db, str(task.get("workspace") or ""), created)
-        if owner and any(sess["id"] == owner for sess in sessions):
-            task["session"] = owner
-            continue
         # 2) the session that was writing messages right before the card appeared
-        owner = _session_at(state_db, created)
-        if owner and any(sess["id"] == owner for sess in sessions):
+        if not owner:
+            owner = _session_at(state_db, created)
+        if owner:
             task["session"] = owner
+
+    sessions = _live_sessions(extra_ids={t["session"] for t in running if t.get("session")})
+
+    # 3) a card whose owner is not a real session falls back to the newest
+    #    session that was alive when it was created
+    for task in running:
+        if task.get("session") and any(sess["id"] == task["session"] for sess in sessions):
             continue
-        # 2) otherwise the newest session that was alive at that moment
+        created = float(task.get("created_at") or 0)
         best = None
         for sess in sessions:
             start = float(sess.get("started_at") or 0)
             end = float(sess.get("last_activity_at") or start)
-            if start <= created <= end and (best is None or start > float(best.get("started_at") or 0)):
+            if created and start <= created <= end and (best is None or start > float(best.get("started_at") or 0)):
                 best = sess
-        if best:
-            task["session"] = best["id"]
+        task["session"] = best["id"] if best else ""
 
     by_role: dict[str, dict[str, Any]] = {}
     for task in running:
