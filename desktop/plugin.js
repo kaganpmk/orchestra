@@ -107,54 +107,10 @@ function openSession(id) {
 }
 
 // --------------------------------------------------------------------------- clocks
-// id -> epoch ms. Seeded once, persisted, never reset by polling: `message_count`
-// grows on every assistant/tool message, so resetting on it made the timer jump
-// back to zero every few seconds.
-const CLOCK_KEY = 'orchestra.clock.v2'
-const clock = new Map()
-let clockLoaded = false
-
-function loadClock() {
-  try {
-    const raw = window.localStorage.getItem(CLOCK_KEY)
-    if (!raw) return
-    const obj = JSON.parse(raw)
-    const now = Date.now()
-    for (const [k, v] of Object.entries(obj || {})) {
-      if (typeof v === 'number' && v > 0 && now - v < 12 * 3600 * 1000) clock.set(k, v)
-    }
-  } catch {
-    /* storage unavailable — in-memory only */
-  }
-}
-
-function saveClock() {
-  try {
-    const obj = {}
-    for (const [k, v] of clock) obj[k] = v
-    window.localStorage.setItem(CLOCK_KEY, JSON.stringify(obj))
-  } catch {
-    /* ignore */
-  }
-}
-
-/** First sight of an id starts its clock; afterwards the value never moves. */
-function clockOf(id, backMs = 0) {
-  if (!clockLoaded) {
-    loadClock()
-    clockLoaded = true
-  }
-  const existing = clock.get(id)
-  if (typeof existing === 'number') return existing
-  // Clamp: a negative or absurd back-date used to land the clock at the epoch,
-  // which rendered as "499235h". Never trust more than 24 h of history.
-  const back = Number.isFinite(backMs) ? Math.min(Math.max(0, backMs), 24 * 3600 * 1000) : 0
-  const at = Date.now() - back
-  clock.set(id, at)
-  saveClock()
-  return at
-}
-
+// The clock is "time since the last message", so it is never stored: every poll
+// carries the server's `since_last` (seconds) and the moment the response landed,
+// and the render adds the time elapsed since then. A new message drops
+// `since_last` back to ~0 and the counter follows on the next poll.
 // --------------------------------------------------------------------------- data
 
 async function fetchBoard(ctx) {
@@ -178,12 +134,13 @@ async function fetchBoard(ctx) {
     if (typeof s.since_last === 'number') sinceLast[String(s.id)] = s.since_last
   }
 
-  const now = Date.now()
+  const receivedAt = Date.now()
   const running = (res.agents || []).map(a => ({
     id: String(a.id || ''),
     title: String(a.title || ''),
     role: a.role || roleFromTitle(a.title, a.assignee),
-    startedAt: clockOf(`a:${String(a.id || '')}`, Number(a.elapsed || 0) * 1000),
+    elapsedBase: Number(a.elapsed || 0),
+    receivedAt,
     sessionId: String(a.session || '')
   }))
 
@@ -191,7 +148,8 @@ async function fetchBoard(ctx) {
     id: String(s.id || ''),
     topic: topics[s.id] || '',
     status: s.status,
-    startedAt: clockOf(`s:${s.id}`, typeof sinceLast[s.id] === 'number' ? sinceLast[s.id] * 1000 : 0),
+    elapsedBase: typeof sinceLast[s.id] === 'number' ? sinceLast[s.id] : 0,
+    receivedAt,
     agents: running.filter(a => a.sessionId && a.sessionId === s.id)
   }))
 
@@ -204,7 +162,8 @@ async function fetchBoard(ctx) {
       id: 'other',
       topic: t('otherSession'),
       status: 'working',
-      startedAt: clockOf('s:other', 0),
+      elapsedBase: 0,
+      receivedAt,
       agents: orphans
     })
   }
@@ -216,7 +175,8 @@ async function fetchBoard(ctx) {
       id: agent.sessionId,
       topic: topics[agent.sessionId] || '',
       status: 'idle',
-      startedAt: clockOf(`s:${agent.sessionId}`, 0),
+      elapsedBase: 0,
+      receivedAt,
       agents: [agent]
     })
   }
@@ -286,7 +246,7 @@ function AgentRow({ agent, now, hovered, last }) {
       }),
       jsx('span', {
         className: 'ml-1 shrink-0 font-mono text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
-        children: fmtElapsed((now - agent.startedAt) / 1000)
+        children: fmtElapsed(agent.elapsedBase + (now - agent.receivedAt) / 1000)
       })
     ]
   })
@@ -320,7 +280,7 @@ function SessionBox({ box, now, hovered, onHover }) {
           jsx('span', {
             className: 'ml-auto shrink-0 font-mono text-[0.625rem] text-(--ui-text-quaternary)',
             title: t('sinceLast'),
-            children: fmtElapsed((now - box.startedAt) / 1000)
+            children: fmtElapsed(box.elapsedBase + (now - box.receivedAt) / 1000)
           })
         ]
       }),
