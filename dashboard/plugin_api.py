@@ -4,8 +4,16 @@ Backend half. Mounted at ``/api/plugins/orchestra/`` and served from inside the
 gateway process, so a poll costs one SQLite read and no extra process.
 
 Every read opens ``kanban.db`` and ``state.db`` in ``mode=ro``: the dispatcher's
-write transactions are never blocked or joined. Connections and session topics
-are cached, because a session's first user message never changes.
+write transactions are never blocked or joined. From ``state.db`` it reads the
+``sessions`` table (topic, activity, model) and the ``messages`` table — the
+session's first user message, and the recent messages used to attribute a card
+to the chat that opened it. ``config.yaml`` is read for the display language and
+the profile→role map. Nothing is written anywhere.
+
+Paths come from ``get_hermes_home()``, so the pane follows the *active* profile
+(context override → ``HERMES_HOME`` → platform default) instead of the launch
+environment. Connections and session topics are cached per profile, because a
+session's first user message never changes.
 
 What it returns
 ---------------
@@ -75,7 +83,25 @@ _SESSION_RE = re.compile(r"session:\s*([A-Za-z0-9_-]{6,})")
 # --------------------------------------------------------------------------- paths
 
 
+try:  # public Hermes API — resolves the *active* profile, not the launch env
+    from hermes_constants import get_hermes_home as _hermes_home_api
+except Exception:  # pragma: no cover - older Hermes without the helper
+    _hermes_home_api = None
+
+
 def _hermes_home() -> Path:
+    """Home of the active profile: context override → ``HERMES_HOME`` → platform default.
+
+    ``get_hermes_home()`` is what the gateway itself uses, so a session running
+    under a non-default profile reads that profile's ``kanban.db``/``state.db``
+    instead of the default one. The env-var fallback only covers builds that do
+    not expose the helper.
+    """
+    if _hermes_home_api is not None:
+        try:
+            return Path(_hermes_home_api())
+        except Exception:
+            pass
     env = os.environ.get("HERMES_HOME", "").strip()
     if env:
         return Path(env)
@@ -93,8 +119,8 @@ def _board_path() -> Path:
 
 _CONN_LOCK = threading.Lock()
 _CONNS: dict[str, sqlite3.Connection] = {}
-_TOPICS: dict[str, str] = {}
-_CONFIG: dict[str, Any] = {"at": 0.0, "profiles": DEFAULT_PROFILES, "lang": "en"}
+_TOPICS: dict[tuple[str, str], str] = {}
+_CONFIG: dict[str, Any] = {"at": 0.0, "home": "", "profiles": DEFAULT_PROFILES, "lang": "en"}
 
 
 def _connect(path: Path) -> sqlite3.Connection:
@@ -122,16 +148,17 @@ def _reset_connections() -> None:
 
 
 def _config() -> dict[str, Any]:
-    """``display.language`` and the profile map, re-read at most every 30 s."""
+    """``display.language`` and the profile map, re-read at most every 30 s per profile."""
     now = time.time()
-    if now - _CONFIG["at"] < 30:
+    home = str(_hermes_home())
+    if now - _CONFIG["at"] < 30 and _CONFIG.get("home") == home:
         return _CONFIG
     profiles = DEFAULT_PROFILES
     lang = "en"
     try:
         import yaml  # shipped with Hermes
 
-        cfg = yaml.safe_load((_hermes_home() / "config.yaml").read_text(encoding="utf-8")) or {}
+        cfg = yaml.safe_load((Path(home) / "config.yaml").read_text(encoding="utf-8")) or {}
         raw_lang = str(((cfg.get("display") or {}).get("language")) or "").strip().lower()
         if raw_lang in SUPPORTED_LANGUAGES:
             lang = raw_lang
@@ -144,7 +171,7 @@ def _config() -> dict[str, Any]:
                 profiles = merged
     except Exception:
         pass
-    _CONFIG.update({"at": now, "profiles": profiles, "lang": lang})
+    _CONFIG.update({"at": now, "home": home, "profiles": profiles, "lang": lang})
     return _CONFIG
 
 
@@ -228,8 +255,9 @@ def _message_text(raw: Any) -> str:
 
 
 def _session_topic(db_path: Path, session_id: str) -> str:
-    """First user message of the session — cached, it never changes."""
-    cached = _TOPICS.get(session_id)
+    """First user message of the session — cached per profile, it never changes."""
+    key = (str(db_path), session_id)
+    cached = _TOPICS.get(key)
     if cached is not None:
         return cached
     if not db_path.is_file() or not session_id:
@@ -246,7 +274,7 @@ def _session_topic(db_path: Path, session_id: str) -> str:
         return ""
     topic = _clean(_message_text(row["content"])) if row else ""
     if topic:
-        _TOPICS[session_id] = topic
+        _TOPICS[key] = topic
     return topic
 
 

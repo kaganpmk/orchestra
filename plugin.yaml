@@ -1,6 +1,6 @@
 name: orchestra
 kind: backend
-version: "1.0.3"
+version: "1.0.4"
 description: "Live parallel-agent status pane for the Hermes desktop sidebar — one box per chat session, only the sub-agents that are running."
 author: "Alper Kagan Pamuk"
 license: MIT
