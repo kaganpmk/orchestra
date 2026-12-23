@@ -88,6 +88,16 @@ try:  # public Hermes API — resolves the *active* profile, not the launch env
 except Exception:  # pragma: no cover - older Hermes without the helper
     _hermes_home_api = None
 
+try:  # the board is shared by every profile, so its path comes from Hermes
+    from hermes_cli.kanban_db import kanban_db_path as _kanban_db_path
+except Exception:  # pragma: no cover - older Hermes without the helper
+    _kanban_db_path = None
+
+try:  # Hermes ships its own YAML reader; PyYAML is not a dependency
+    from hermes_yaml import safe_load as _yaml_safe_load
+except Exception:  # pragma: no cover - older Hermes without the helper
+    _yaml_safe_load = None
+
 
 def _hermes_home() -> Path:
     """Home of the active profile: context override → ``HERMES_HOME`` → platform default.
@@ -109,6 +119,17 @@ def _hermes_home() -> Path:
 
 
 def _board_path() -> Path:
+    """``kanban.db`` — one board shared by every profile, so Hermes resolves it.
+
+    ``kanban_db_path()`` honours ``HERMES_KANBAN_DB`` and the board directory;
+    the profile home is deliberately *not* used here, because a per-profile
+    board path points at a file that does not exist.
+    """
+    if _kanban_db_path is not None:
+        try:
+            return Path(_kanban_db_path())
+        except Exception:
+            pass
     env = os.environ.get("HERMES_KANBAN_DB", "").strip()
     if env:
         return Path(env)
@@ -156,9 +177,9 @@ def _config() -> dict[str, Any]:
     profiles = DEFAULT_PROFILES
     lang = "en"
     try:
-        import yaml  # shipped with Hermes
-
-        cfg = yaml.safe_load((Path(home) / "config.yaml").read_text(encoding="utf-8")) or {}
+        if _yaml_safe_load is None:
+            raise RuntimeError("hermes_yaml unavailable")
+        cfg = _yaml_safe_load((Path(home) / "config.yaml").read_text(encoding="utf-8")) or {}
         raw_lang = str(((cfg.get("display") or {}).get("language")) or "").strip().lower()
         if raw_lang in SUPPORTED_LANGUAGES:
             lang = raw_lang

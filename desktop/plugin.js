@@ -96,13 +96,13 @@ function stripRole(title) {
   return String(title || '').replace(/^\s*\[?[a-z]{4,12}\]?\s*[:\-–—]\s*/i, '')
 }
 
-/** Open the chat behind a box: the desktop app routes sessions by hash. */
+/** Open the chat behind a box through the plugin SDK. */
 function openSession(id) {
   if (!id) return
   try {
-    if (typeof window !== 'undefined' && window.location) window.location.hash = `#/${id}`
+    host.openSession(id)
   } catch {
-    /* nothing else to try */
+    /* the host refused; nothing else to try */
   }
 }
 
