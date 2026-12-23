@@ -374,6 +374,70 @@ def _turn_state(db_path: Path, session_id: str) -> tuple[float, bool]:
     return since_user, active
 
 
+def _subagent_task(db_path: Path, session_id: str) -> str:
+    """The delegated goal: the text after the last ``TASK:`` marker."""
+    if not db_path.is_file() or not session_id:
+        return ""
+    try:
+        conn = _connect(db_path)
+        row = conn.execute(
+            "SELECT content FROM messages WHERE session_id=? AND role='user' "
+            "ORDER BY timestamp ASC, rowid ASC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+    except (sqlite3.Error, OSError):
+        _reset_connections()
+        return ""
+    text = _message_text(row["content"]) if row else ""
+    if not text:
+        return ""
+    idx = text.rfind("TASK:")
+    if idx >= 0:
+        text = text[idx + 5:]
+    return _clean(text)[:160]
+
+
+def _delegate_children(db_path: Path, parents: set[str]) -> list[dict[str, Any]]:
+    """Sub-agent sessions (``delegate_task``) still running under one of *parents*.
+
+    ``delegate_task`` never writes a kanban card, so these children are invisible
+    on the board. They do exist in ``state.db`` with ``source='subagent'`` and a
+    ``parent_session_id``, which is enough to draw them under their chat.
+    """
+    if not db_path.is_file() or not parents:
+        return []
+    marks = ",".join("?" * len(parents))
+    try:
+        conn = _connect(db_path)
+        rows = conn.execute(
+            f"SELECT id, parent_session_id, started_at, title FROM sessions "
+            f"WHERE source='subagent' AND parent_session_id IN ({marks}) "
+            f"ORDER BY started_at DESC LIMIT 20",
+            tuple(parents),
+        ).fetchall()
+    except (sqlite3.Error, OSError):
+        _reset_connections()
+        return []
+    now = time.time()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        sid = str(row["id"])
+        _, active = _turn_state(db_path, sid)
+        if not active:
+            continue
+        out.append(
+            {
+                "id": sid,
+                "title": _subagent_task(db_path, sid) or (row["title"] or "subagent"),
+                "role": "subagent",
+                "session": str(row["parent_session_id"]),
+                "elapsed": int(now - (row["started_at"] or now)),
+                "status": "running",
+            }
+        )
+    return out
+
+
 def _live_sessions(limit: int = 4, extra_ids: set[str] | None = None) -> list[dict[str, Any]]:
     """Live chat sessions of the launch profile, newest activity first.
 
@@ -551,6 +615,10 @@ def status(limit: int = 40) -> dict[str, Any]:
             task["session"] = owner
 
     sessions = _live_sessions(extra_ids={t["session"] for t in running if t.get("session")})
+
+    # delegate_task children never reach the board; read them from state.db so a
+    # chat that spawns sub-agents shows them even without a kanban card.
+    running += _delegate_children(state_db, {s["id"] for s in sessions})
 
     # 3) a card whose owner is not a real session falls back to the newest
     #    session that was alive when it was created

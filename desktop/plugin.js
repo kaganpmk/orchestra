@@ -237,7 +237,7 @@ function AgentRow({ agent, now, hovered, last }) {
         children: last ? '└─ ' : '├─ '
       }),
       jsx('span', {
-        className: 'w-[3.2rem] shrink-0 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
+        className: 'min-w-[3.2rem] shrink-0 pr-1.5 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
         children: agent.role
       }),
       jsx('span', {
