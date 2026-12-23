@@ -6,9 +6,10 @@ gateway process, so a poll costs one SQLite read and no extra process.
 Every read opens ``kanban.db`` and ``state.db`` in ``mode=ro``: the dispatcher's
 write transactions are never blocked or joined. From ``state.db`` it reads the
 ``sessions`` table (topic, activity, model) and the ``messages`` table — the
-session's first user message, and the recent messages used to attribute a card
-to the chat that opened it. ``config.yaml`` is read for the display language and
-the profile→role map. Nothing is written anywhere.
+session's first user message, the last message (to tell a running turn from a
+finished one), and the recent messages used to attribute a card to the chat that
+opened it. ``config.yaml`` is read for the display language and the profile→role
+map. Nothing is written anywhere.
 
 Paths come from ``get_hermes_home()``, so the pane follows the *active* profile
 (context override → ``HERMES_HOME`` → platform default) instead of the launch
@@ -335,6 +336,44 @@ def _session_at(db_path: Path, ts: float) -> str:
     return str(row["session_id"]) if row else ""
 
 
+def _turn_state(db_path: Path, session_id: str) -> tuple[float, bool]:
+    """(seconds since the last user message, is the turn still running).
+
+    ``last_activity_at`` moves on every message, so it can neither anchor a clock
+    nor tell a finished turn from a running one. The last message can: a tool
+    result, an assistant message that still carries tool calls, or a user message
+    all mean the agent is mid-turn; an assistant message without tool calls is
+    the final answer.
+    """
+    if not db_path.is_file() or not session_id:
+        return 0.0, False
+    try:
+        conn = _connect(db_path)
+        last = conn.execute(
+            "SELECT role, tool_calls, timestamp FROM messages WHERE session_id=? "
+            "ORDER BY timestamp DESC, rowid DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        user = conn.execute(
+            "SELECT MAX(timestamp) FROM messages WHERE session_id=? AND role='user'",
+            (session_id,),
+        ).fetchone()
+    except (sqlite3.Error, OSError):
+        _reset_connections()
+        return 0.0, False
+    now = time.time()
+    since_user = now - float(user[0]) if user and user[0] else 0.0
+    if not last:
+        return since_user, False
+    role = (last["role"] or "").lower()
+    active = role in ("user", "tool") or (role == "assistant" and bool(last["tool_calls"]))
+    # A turn abandoned mid-flight (crash, interrupt) leaves a tool result as the
+    # last message forever; without a cap it would read as "working" for days.
+    if active and now - float(last["timestamp"] or 0) > 900:
+        active = False
+    return since_user, active
+
+
 def _live_sessions(limit: int = 4, extra_ids: set[str] | None = None) -> list[dict[str, Any]]:
     """Live chat sessions of the launch profile, newest activity first.
 
@@ -389,18 +428,21 @@ def _live_sessions(limit: int = 4, extra_ids: set[str] | None = None) -> list[di
         last = row["last_activity_at"] or row["started_at"] or 0
         age = now - last
         pinned = sid in extra
-        if age > 180 and not pinned:  # 3 min: an idle chat is not an active session
-            continue
+        since_user, turn_active = _turn_state(db_path, sid)
+        if age > 180 and not pinned and not turn_active:
+            continue  # 3 min: an idle chat is not an active session
         topic = _clean(row["title"] or "") or _session_topic(db_path, row["id"])
         out.append(
             {
                 "id": row["id"],
                 "topic": topic or "",
                 "source": source or "chat",
-                "status": "waiting" if pinned and age > 180 else ("working" if age < 150 else "idle"),
-                "waiting": bool(pinned and age > 180),
+                "status": "waiting" if pinned and not turn_active else ("working" if turn_active else "idle"),
+                "waiting": bool(pinned and not turn_active),
+                "turn_active": turn_active,
                 "elapsed": int(now - (row["started_at"] or last)),
                 "since_last": int(age),
+                "since_user": int(since_user),
                 "started_at": float(row["started_at"] or last),
                 "last_activity_at": float(last),
                 "model": row["model"] or "",

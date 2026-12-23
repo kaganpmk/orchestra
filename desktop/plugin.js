@@ -131,7 +131,10 @@ async function fetchBoard(ctx) {
   for (const s of res.sessions || []) {
     if (!s || !s.id) continue
     if (s.topic) topics[String(s.id)] = clean(s.topic)
-    if (typeof s.since_last === 'number') sinceLast[String(s.id)] = s.since_last
+    // The clock counts from the user's message, not from the last activity:
+    // every tool result moves `since_last` back to zero.
+    const since = typeof s.since_user === 'number' ? s.since_user : s.since_last
+    if (typeof since === 'number') sinceLast[String(s.id)] = since
   }
 
   const receivedAt = Date.now()
@@ -234,7 +237,11 @@ function AgentRow({ agent, now, hovered, last }) {
         children: last ? '└─ ' : '├─ '
       }),
       jsx('span', {
-        className: 'w-[3.2rem] shrink-0 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
+        className: 'mt-[3px] h-1 w-1 shrink-0 rounded-full bg-(--ui-accent)',
+        title: t('agents', { n: 1 })
+      }),
+      jsx('span', {
+        className: 'ml-1 w-[3.2rem] shrink-0 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
         children: agent.role
       }),
       jsx('span', {
