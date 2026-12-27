@@ -228,42 +228,28 @@ function useTick(active) {
 
 // --------------------------------------------------------------------------- view
 
-/**
- * Tree connector drawn with 1px rules instead of box-drawing glyphs: a glyph's
- * vertical stroke is only as tall as the font, so with `leading-snug` the rows
- * never touch and the tree reads as broken.
- */
-function TreeBranch({ last }) {
-  return jsxs('span', {
-    className: 'relative w-3 shrink-0 self-stretch text-(--ui-text-quaternary)',
-    children: [
-      jsx('span', {
-        className: cn('absolute left-0 top-0 w-px bg-current', last ? 'h-[7px]' : 'bottom-0')
-      }),
-      jsx('span', { className: 'absolute left-0 top-[7px] h-px w-2 bg-current' })
-    ]
-  })
-}
-
 function AgentRow({ agent, now, hovered, last }) {
   return jsxs('div', {
-    className: 'flex items-stretch py-[1px]',
+    className: 'flex items-start py-[1px]',
     children: [
-      jsx(TreeBranch, { last }),
       jsx('span', {
-        className: 'w-[3.6rem] shrink-0 self-start truncate pr-1.5 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
+        className: 'shrink-0 select-none whitespace-pre font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
+        children: last ? '└─ ' : '├─ '
+      }),
+      jsx('span', {
+        className: 'min-w-[3.2rem] shrink-0 pr-1.5 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
         children: agent.role
       }),
       jsx('span', {
         className: cn(
-          'min-w-0 flex-1 self-start text-[0.625rem] leading-snug text-(--ui-text-secondary)',
+          'min-w-0 flex-1 text-[0.625rem] leading-snug text-(--ui-text-secondary)',
           hovered ? 'whitespace-normal break-words' : 'truncate'
         ),
         title: agent.title,
         children: stripRole(agent.title) || agent.id
       }),
       jsx('span', {
-        className: 'ml-1 shrink-0 self-start font-mono text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
+        className: 'ml-1 shrink-0 font-mono text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
         children: fmtElapsed(agent.elapsedBase + (now - agent.receivedAt) / 1000)
       })
     ]
@@ -319,11 +305,14 @@ function SessionBox({ box, now, hovered, onHover }) {
             children: box.agents.map((a, i) => jsx(AgentRow, { agent: a, now, hovered, last: i === n - 1 }, a.id))
           })
         : jsxs('div', {
-            className: 'flex items-stretch py-[1px]',
+            className: 'flex items-start py-[1px]',
             children: [
-              jsx(TreeBranch, { last: true }),
               jsx('span', {
-                className: 'self-start text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
+                className: 'shrink-0 select-none whitespace-pre font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
+                children: '└─ '
+              }),
+              jsx('span', {
+                className: 'text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
                 children: t('noSub')
               })
             ]
