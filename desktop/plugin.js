@@ -238,9 +238,11 @@ function TreeBranch({ last }) {
     className: 'relative w-3 shrink-0 self-stretch text-(--ui-text-quaternary)',
     children: [
       jsx('span', {
-        className: cn('absolute left-0 w-px bg-current', last ? 'top-0 h-1/2' : 'top-0 bottom-0')
+        // The stub points at the first line's centre (7px), not the row's middle:
+        // a wrapped row would otherwise put the connector between two lines.
+        className: cn('absolute left-0 top-0 w-px bg-current', last ? 'h-[7px]' : 'bottom-0')
       }),
-      jsx('span', { className: 'absolute left-0 top-1/2 h-px w-2 bg-current' })
+      jsx('span', { className: 'absolute left-0 top-[7px] h-px w-2 bg-current' })
     ]
   })
 }
@@ -251,7 +253,7 @@ function AgentRow({ agent, now, hovered, last }) {
     children: [
       jsx(TreeBranch, { last }),
       jsx('span', {
-        className: 'min-w-[3.2rem] shrink-0 self-start pr-1.5 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
+        className: 'w-[3.6rem] shrink-0 self-start truncate pr-1.5 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
         children: agent.role
       }),
       jsx('span', {
