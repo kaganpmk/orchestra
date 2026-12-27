@@ -261,10 +261,11 @@ function SessionBox({ box, now, hovered, onHover }) {
   return jsxs('div', {
     className: cn(
       'flex cursor-pointer flex-col gap-0.5 rounded-md border px-2 py-1.5 transition-colors',
-      hovered ? 'bg-(--chrome-action-hover)' : '',
+      // Hover grows the card in place; the cap keeps a long card from pushing the
+      // list around (which made the pointer leave and the card flicker).
+      hovered ? 'relative z-10 max-h-[70vh] overflow-y-auto bg-(--chrome-action-hover)' : '',
       hovered ? 'border-(--ui-text-primary)' : 'border-(--ui-stroke-secondary)'
     ),
-    title: t('clickToOpen'),
     onMouseEnter: () => onHover(box.id),
     onMouseLeave: () => onHover(null),
     onClick: () => openSession(box.id),
@@ -304,14 +305,14 @@ function SessionBox({ box, now, hovered, onHover }) {
             children: box.agents.map((a, i) => jsx(AgentRow, { agent: a, now, hovered, last: i === n - 1 }, a.id))
           })
         : jsxs('div', {
-            className: 'mt-0.5 flex items-start gap-1',
+            className: 'flex items-start py-[1px]',
             children: [
               jsx('span', {
-                className: 'shrink-0 select-none font-mono text-[0.625rem] text-(--ui-text-quaternary)',
-                children: '└─'
+                className: 'shrink-0 select-none whitespace-pre font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
+                children: '└─ '
               }),
               jsx('span', {
-                className: 'text-[0.5625rem] text-(--ui-text-quaternary)',
+                className: 'text-[0.5625rem] leading-snug text-(--ui-text-quaternary)',
                 children: t('noSub')
               })
             ]
