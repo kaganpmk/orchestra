@@ -232,9 +232,17 @@ function AgentRow({ agent, now, hovered, last }) {
   return jsxs('div', {
     className: 'flex items-start py-[1px]',
     children: [
-      jsx('span', {
-        className: 'shrink-0 select-none whitespace-pre font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
-        children: last ? '└─ ' : '├─ '
+      jsxs('span', {
+        className: 'relative shrink-0 select-none whitespace-pre font-mono text-[0.625rem] leading-snug text-(--ui-text-quaternary)',
+        children: [
+          // The glyph's own vertical stroke is only as tall as the font, so with
+          // leading-snug the rows never touch. This 1px rule fills the gap and
+          // stops at the middle on the last row, where the glyph turns.
+          jsx('span', {
+            className: cn('absolute left-[3px] w-px bg-current', last ? 'top-0 h-1/2' : 'top-0 bottom-0')
+          }),
+          last ? '└─ ' : '├─ '
+        ]
       }),
       jsx('span', {
         className: 'w-[3.6rem] shrink-0 truncate pr-1.5 font-mono text-[0.625rem] leading-snug text-(--ui-accent)',
