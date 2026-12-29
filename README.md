@@ -13,8 +13,12 @@ place and read every task in full; click it to jump to that chat.
 ## Install
 
 ```bash
-hermes plugins install https://github.com/kaganpmk/orchestra
+hermes plugins install orchestra
 ```
+
+Orchestra lives in the curated Hermes plugin catalog (`hermes plugins search orchestra`), so the
+bare name is enough. The git URL `https://github.com/kaganpmk/orchestra` still works as a direct
+source.
 
 Then three short steps:
 

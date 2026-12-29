@@ -13,8 +13,11 @@ büyür, görevlerin tamamı görünür; tıklayınca o sohbete gider.
 ## Kurulum
 
 ```bash
-hermes plugins install https://github.com/kaganpmk/orchestra
+hermes plugins install orchestra
 ```
+
+Orchestra küratörlü Hermes plugin katalogunda (`hermes plugins search orchestra`), o yüzden düz
+adı yeterli. `https://github.com/kaganpmk/orchestra` git adresi doğrudan kaynak olarak hâlâ çalışır.
 
 Sonra üç kısa adım:
 
