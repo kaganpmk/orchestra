@@ -1,33 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
 <meta charset="utf-8">
 <title>Orchestra panel</title>
 <style>
+  /* Exact Hermes Desktop Nous Dark tokens (apps/desktop/src/styles.css + apps/shared/src/theme-presets.ts) */
   :root{
-    --bg:#0b0b0d;
-    --shell:#101012;
-    --shell-head:#09090b;
-    --card:#17171a;
-    --card-idle:rgba(23,23,26,0.42);
-    --well:#0f0f11;
-    --stroke:rgba(255,255,255,0.085);
-    --stroke-soft:rgba(255,255,255,0.055);
-    --text:#ededf0;
-    --text2:#a4a4ae;
-    --text3:#7a7a85;
-    --text4:#5c5c66;
-    --green:#55a583;
-    --accent:#d99058;
-    --font: ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
-    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
+    --ui-base: #e6edf3;
+    --ui-accent: #4a84fe;
+    --ui-green: #55a583;
+    --ui-bg-chrome: color-mix(in srgb, #0d1117 74%, #0d0d0e);
+    --ui-bg-sidebar: #010409;
+    --ui-bg-editor: color-mix(in srgb, #010409 38%, #161618);
+    --ui-bg-card: color-mix(in srgb, var(--ui-accent) 4%, color-mix(in srgb, var(--ui-base) 4%, transparent));
+    --ui-stroke-secondary: color-mix(in srgb, var(--ui-accent) 16%, color-mix(in srgb, var(--ui-base) 7%, transparent));
+    --ui-text-primary: color-mix(in srgb, var(--ui-base) 94%, transparent);
+    --ui-text-secondary: color-mix(in srgb, var(--ui-base) 74%, transparent);
+    --ui-text-tertiary: color-mix(in srgb, var(--ui-base) 54%, transparent);
+    --ui-text-quaternary: color-mix(in srgb, var(--ui-base) 36%, transparent);
+    --font: "Segoe WPC", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
   }
   *{box-sizing:border-box}
   body{
     margin:0;
-    background:var(--bg);
+    background:#0b0f14;
     font-family:var(--font);
-    color:var(--text);
+    color:var(--ui-text-primary);
     display:flex;
     justify-content:center;
     padding:12px;
@@ -40,15 +39,15 @@
   }
   .shell{
     border-radius:11px;
-    border:1px solid var(--stroke);
-    background:var(--shell);
+    border:1px solid var(--ui-stroke-secondary);
+    background:color-mix(in srgb, var(--ui-bg-chrome) 86%, var(--ui-bg-editor));
     overflow:hidden;
     display:flex;
     flex-direction:column;
   }
   .shell-head{
-    background:var(--shell-head);
-    border-bottom:1px solid rgba(255,255,255,0.065);
+    background:color-mix(in srgb, var(--ui-bg-sidebar) 70%, #000);
+    border-bottom:1px solid color-mix(in srgb, var(--ui-stroke-secondary) 75%, transparent);
     padding:8px 10px;
     display:flex;
     align-items:center;
@@ -58,26 +57,26 @@
     width:6px;height:6px;border-radius:999px;flex:none;display:inline-block;
   }
   .dot-live{
-    background:var(--green);
-    box-shadow:0 0 0 3px rgba(85,165,131,0.22);
+    background:var(--ui-green);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--ui-green) 26%, transparent);
   }
-  .dot-idle{background:var(--text4)}
+  .dot-idle{background:var(--ui-text-quaternary)}
   .spinner{
     width:10px;height:10px;border-radius:9999px;flex:none;display:inline-block;
-    border:1.5px solid rgba(255,255,255,0.16);
-    border-top-color:var(--green);
+    border:1.5px solid color-mix(in srgb, var(--ui-base) 18%, transparent);
+    border-top-color:var(--ui-green);
     transform:rotate(38deg);
   }
   .head-title{
-    font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--text);flex:none;
+    font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--ui-text-primary);flex:none;
   }
   .metrics{
     margin-left:auto;display:flex;align-items:center;gap:5px;
     font-family:var(--mono);font-size:9.5px;font-variant-numeric:tabular-nums;
   }
-  .m-green{color:var(--green);font-weight:500}
-  .m-muted{color:var(--text3)}
-  .m-sep{color:var(--text4);opacity:0.55}
+  .m-green{color:var(--ui-green);font-weight:500}
+  .m-muted{color:var(--ui-text-tertiary)}
+  .m-sep{color:var(--ui-text-quaternary);opacity:0.45}
 
   .body{
     padding:8px;
@@ -87,44 +86,44 @@
   }
   .card{
     border-radius:8px;
-    border:1px solid var(--stroke);
+    border:1px solid var(--ui-stroke-secondary);
     padding:8px 10px;
     display:flex;
     flex-direction:column;
     gap:4px;
   }
   .card-live{
-    background:var(--card);
-    border-left:2px solid var(--accent);
+    background:var(--ui-bg-card);
+    border-left:2px solid var(--ui-accent);
     padding-left:9px;
     box-shadow:inset 0 1px 0 rgba(255,255,255,0.035);
   }
   .card-idle{
-    background:var(--card-idle);
-    border-color:rgba(255,255,255,0.06);
+    background:color-mix(in srgb, var(--ui-bg-card) 42%, transparent);
+    border-color:color-mix(in srgb, var(--ui-stroke-secondary) 70%, transparent);
   }
   .row{
     display:flex;align-items:center;gap:6px;min-width:0;
   }
   .who{
-    font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--text);flex:none;
+    font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--ui-text-primary);flex:none;
   }
   .count{
     display:inline-grid;place-items:center;
     min-width:16px;height:16px;padding:0 4px;
     border-radius:5px;
-    border:1px solid rgba(255,255,255,0.1);
-    background:rgba(255,255,255,0.045);
+    border:1px solid var(--ui-stroke-secondary);
+    background:color-mix(in srgb, var(--ui-base) 4.5%, transparent);
     font-family:var(--mono);font-size:9.5px;line-height:1;
-    font-variant-numeric:tabular-nums;color:var(--text2);flex:none;
+    font-variant-numeric:tabular-nums;color:var(--ui-text-secondary);flex:none;
   }
   .time{
     margin-left:auto;flex:none;
     font-family:var(--mono);font-variant-numeric:tabular-nums;
-    font-size:10px;color:var(--text4);
+    font-size:10px;color:var(--ui-text-quaternary);
   }
   .topic{
-    font-size:11px;line-height:1.35;color:var(--text2);
+    font-size:11px;line-height:1.35;color:var(--ui-text-secondary);
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   }
   .topic.pl-spin{padding-left:16px}
@@ -133,8 +132,8 @@
   .sub-list{
     margin-top:4px;
     border-radius:7px;
-    border:1px solid var(--stroke-soft);
-    background:var(--well);
+    border:1px solid rgba(255,255,255,0.055);
+    background:color-mix(in srgb, #000 32%, var(--ui-bg-card));
     padding:2px 8px;
     display:flex;
     flex-direction:column;
@@ -142,7 +141,7 @@
   .sub-item{
     position:relative;
     padding:5px 0 5px 8px;
-    border-bottom:1px solid rgba(255,255,255,0.045);
+    border-bottom:1px solid color-mix(in srgb, var(--ui-stroke-secondary) 45%, transparent);
     display:flex;
     flex-direction:column;
     gap:2px;
@@ -151,7 +150,7 @@
   .sub-item::before{
     content:"";
     position:absolute;left:0;top:7px;bottom:7px;width:2px;
-    border-radius:9999px;background:var(--green);opacity:0.75;
+    border-radius:9999px;background:var(--ui-green);opacity:0.72;
   }
   .sub-top{
     display:flex;align-items:baseline;gap:6px;min-width:0;
@@ -159,33 +158,33 @@
   .sub-label{
     font-size:10px;line-height:1.35;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   }
-  .sub-prof{color:var(--text2)}
-  .sub-slash{color:var(--text4)}
-  .sub-role{color:var(--accent);font-weight:500}
+  .sub-prof{color:var(--ui-text-secondary)}
+  .sub-slash{color:var(--ui-text-quaternary)}
+  .sub-role{color:var(--ui-accent);font-weight:500}
   .sub-time{
     margin-left:auto;flex:none;
     font-family:var(--mono);font-variant-numeric:tabular-nums;
-    font-size:9px;line-height:1.35;color:var(--text4);
+    font-size:9px;line-height:1.35;color:var(--ui-text-quaternary);
   }
   .sub-task{
-    font-size:10.5px;line-height:1.35;color:#b4b4be;
+    font-size:10.5px;line-height:1.35;color:var(--ui-text-secondary);
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   }
 
   .queued{
-    border-top:1px solid var(--stroke);
+    border-top:1px solid var(--ui-stroke-secondary);
     padding:8px 10px;
     display:flex;
     flex-direction:column;
     gap:3px;
   }
   .queued-lbl{
-    font-size:9px;text-transform:uppercase;letter-spacing:0.04em;color:var(--text4);
+    font-size:9px;text-transform:uppercase;letter-spacing:0.04em;color:var(--ui-text-quaternary);
   }
   .queued-item{
-    display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text3);
+    display:flex;align-items:center;gap:5px;font-size:10px;color:var(--ui-text-tertiary);
   }
-  .queued-st{font-family:var(--mono);color:var(--text3);flex:none}
+  .queued-st{font-family:var(--mono);color:var(--ui-text-tertiary);flex:none}
   .queued-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
