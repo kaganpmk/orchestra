@@ -27,7 +27,7 @@ Sonra üç kısa adım:
 3. Panel hâlâ ekranda değilse: **Layout editor → çift tık** (yerleşimi sıfırlar, kayıtlı bütün
    panelleri yerine koyar).
 
-Durum çubuğuna ayrıca çalışan ajan sayısını gösteren `⚙ N` rozeti eklenir.
+Durum çubuğuna ayrıca aktif ajan · alt ajan sayısını gösteren `N·M` rozeti eklenir.
 
 ### Elle kurulum
 
@@ -38,8 +38,8 @@ ve yeniden başlat. Hermes `desktop/` yarısını kendisi `desktop-plugins/` alt
 ## Gereksinimler
 
 - Hermes Agent **>= 0.23.0** (masaüstü uygulaması).
-- **Kanban panosu** — panel `kanban.db`'yi okur. Kart yoksa yine oturumları listeler, sadece
-  `çalışan alt ajan yok` yazar.
+- **Kanban panosu** — panel `kanban.db`'yi okur. Çalışan kart yoksa yine canlı oturumları kompakt
+  kartlar halinde listeler.
 - Kart başlıkları rol önekiyle başlamalı, ör. `arbiter: parser'ı incele`. Kartı doğru role
   yerleştiren şey bu önektir; yoksa kart profilinin ilk rolüne düşer.
 
@@ -108,7 +108,7 @@ Windows 11, 16 GB, Hermes 0.23 üzerinde ölçüldü:
 | Poll aralığı | Ajan varsa 4 s, boşta 12 s, pencere arkada **tamamen durur** |
 | Ek süreç | **yok** — API gateway'in içinde koşar |
 | Arayüz maliyeti | Küçük bir React ağacı, sayaçlar için saniyede bir yeniden çizim |
-| Paket boyutu | ~22 KB JS + ~17 KB Python, bağımlılık yok |
+| Paket boyutu | ~32 KB JS + ~30 KB Python, bağımlılık yok |
 
 ## Kaldırma
 
@@ -122,7 +122,7 @@ iz kalır, ikisi de zararsız ama temizlemek kolay:
 - `desktop-plugins/orchestra/` — uygulama bir sonraki açılışta budar; kalırsa klasörü elle sil.
 - `config.yaml` içindeki `plugins.orchestra` bloğu (profil eşlemen) — `hermes config unset plugins.orchestra`.
 
-Sonra Hermes Desktop'ı yeniden başlat: panel ve `⚙ N` rozeti gider.
+Sonra Hermes Desktop'ı yeniden başlat: panel ve durum çubuğu rozeti gider.
 
 ## Lisans
 

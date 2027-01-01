@@ -5,88 +5,275 @@
 <title>Orchestra panel</title>
 <style>
   :root{
-    --bg:#0e0e10; --card:#141416; --stroke:#2a2a2e; --stroke-strong:#e8e8ea;
-    --text:#e9e9ec; --muted:#8b8b93; --dim:#5f5f68; --accent:#7ee2a8;
-    --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --bg:#0b0b0d;
+    --shell:#101012;
+    --shell-head:#09090b;
+    --card:#17171a;
+    --card-idle:rgba(23,23,26,0.42);
+    --well:#0f0f11;
+    --stroke:rgba(255,255,255,0.085);
+    --stroke-soft:rgba(255,255,255,0.055);
+    --text:#ededf0;
+    --text2:#a4a4ae;
+    --text3:#7a7a85;
+    --text4:#5c5c66;
+    --green:#55a583;
+    --accent:#d99058;
+    --font: ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
     --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);font-family:var(--font);color:var(--text);
-       display:flex;justify-content:center;padding:18px}
-  .pane{width:270px;display:flex;flex-direction:column;gap:8px}
-  .head{display:flex;align-items:center;gap:6px}
-  .head .title{font-size:12px;font-weight:500}
-  .badge{margin-left:auto;font-size:10px;padding:1px 6px;border-radius:999px;
-         background:#1e1e22;color:var(--muted);font-variant-numeric:tabular-nums}
-  .counts{display:flex;gap:6px;font-size:9px;color:var(--dim)}
-  .box{border:1px solid var(--stroke);border-radius:6px;padding:6px 8px;
-       display:flex;flex-direction:column;gap:2px;background:var(--card)}
-  .box.focus{border-color:var(--stroke-strong);background:#1a1a1d}
-  .row{display:flex;align-items:center;gap:6px}
-  .dot{width:6px;height:6px;border-radius:999px;background:var(--accent);flex:none}
-  .who{font-size:11px;font-weight:500}
-  .time{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--dim)}
-  .topic{font-size:11px;color:var(--muted);padding-left:12px;line-height:1.35}
-  .tree{display:flex;flex-direction:column;margin-top:2px}
-  .leaf{display:flex;align-items:flex-start;font-size:10px;line-height:1.4}
-  .branch{font-family:var(--mono);color:var(--dim);white-space:pre;flex:none}
-  .role{font-family:var(--mono);color:var(--accent);width:3.2rem;flex:none}
-  .task{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .leaf .time{margin-left:4px}
-  .empty{font-size:9px;color:var(--dim);display:flex;gap:4px;margin-top:2px}
-  .queued{border-top:1px solid var(--stroke);padding-top:6px;display:flex;flex-direction:column;gap:2px}
-  .queued .lbl{font-size:9px;text-transform:uppercase;color:var(--dim);letter-spacing:.04em}
-  .queued .item{display:flex;gap:4px;font-size:10px;color:var(--muted)}
-  .queued .st{font-family:var(--mono);color:var(--dim)}
+  body{
+    margin:0;
+    background:var(--bg);
+    font-family:var(--font);
+    color:var(--text);
+    display:flex;
+    justify-content:center;
+    padding:12px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .pane{
+    width:284px;
+    display:flex;
+    flex-direction:column;
+  }
+  .shell{
+    border-radius:11px;
+    border:1px solid var(--stroke);
+    background:var(--shell);
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+  }
+  .shell-head{
+    background:var(--shell-head);
+    border-bottom:1px solid rgba(255,255,255,0.065);
+    padding:8px 10px;
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+  .dot{
+    width:6px;height:6px;border-radius:999px;flex:none;display:inline-block;
+  }
+  .dot-live{
+    background:var(--green);
+    box-shadow:0 0 0 3px rgba(85,165,131,0.22);
+  }
+  .dot-idle{background:var(--text4)}
+  .spinner{
+    width:10px;height:10px;border-radius:9999px;flex:none;display:inline-block;
+    border:1.5px solid rgba(255,255,255,0.16);
+    border-top-color:var(--green);
+    transform:rotate(38deg);
+  }
+  .head-title{
+    font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--text);flex:none;
+  }
+  .metrics{
+    margin-left:auto;display:flex;align-items:center;gap:5px;
+    font-family:var(--mono);font-size:9.5px;font-variant-numeric:tabular-nums;
+  }
+  .m-green{color:var(--green);font-weight:500}
+  .m-muted{color:var(--text3)}
+  .m-sep{color:var(--text4);opacity:0.55}
+
+  .body{
+    padding:8px;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .card{
+    border-radius:8px;
+    border:1px solid var(--stroke);
+    padding:8px 10px;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+  }
+  .card-live{
+    background:var(--card);
+    border-left:2px solid var(--accent);
+    padding-left:9px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.035);
+  }
+  .card-idle{
+    background:var(--card-idle);
+    border-color:rgba(255,255,255,0.06);
+  }
+  .row{
+    display:flex;align-items:center;gap:6px;min-width:0;
+  }
+  .who{
+    font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--text);flex:none;
+  }
+  .count{
+    display:inline-grid;place-items:center;
+    min-width:16px;height:16px;padding:0 4px;
+    border-radius:5px;
+    border:1px solid rgba(255,255,255,0.1);
+    background:rgba(255,255,255,0.045);
+    font-family:var(--mono);font-size:9.5px;line-height:1;
+    font-variant-numeric:tabular-nums;color:var(--text2);flex:none;
+  }
+  .time{
+    margin-left:auto;flex:none;
+    font-family:var(--mono);font-variant-numeric:tabular-nums;
+    font-size:10px;color:var(--text4);
+  }
+  .topic{
+    font-size:11px;line-height:1.35;color:var(--text2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .topic.pl-spin{padding-left:16px}
+  .topic.pl-dot{padding-left:12px}
+
+  .sub-list{
+    margin-top:4px;
+    border-radius:7px;
+    border:1px solid var(--stroke-soft);
+    background:var(--well);
+    padding:2px 8px;
+    display:flex;
+    flex-direction:column;
+  }
+  .sub-item{
+    position:relative;
+    padding:5px 0 5px 8px;
+    border-bottom:1px solid rgba(255,255,255,0.045);
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+  }
+  .sub-item:last-child{border-bottom:none}
+  .sub-item::before{
+    content:"";
+    position:absolute;left:0;top:7px;bottom:7px;width:2px;
+    border-radius:9999px;background:var(--green);opacity:0.75;
+  }
+  .sub-top{
+    display:flex;align-items:baseline;gap:6px;min-width:0;
+  }
+  .sub-label{
+    font-size:10px;line-height:1.35;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .sub-prof{color:var(--text2)}
+  .sub-slash{color:var(--text4)}
+  .sub-role{color:var(--accent);font-weight:500}
+  .sub-time{
+    margin-left:auto;flex:none;
+    font-family:var(--mono);font-variant-numeric:tabular-nums;
+    font-size:9px;line-height:1.35;color:var(--text4);
+  }
+  .sub-task{
+    font-size:10.5px;line-height:1.35;color:#b4b4be;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+
+  .queued{
+    border-top:1px solid var(--stroke);
+    padding:8px 10px;
+    display:flex;
+    flex-direction:column;
+    gap:3px;
+  }
+  .queued-lbl{
+    font-size:9px;text-transform:uppercase;letter-spacing:0.04em;color:var(--text4);
+  }
+  .queued-item{
+    display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text3);
+  }
+  .queued-st{font-family:var(--mono);color:var(--text3);flex:none}
+  .queued-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
-<div class="pane">
-  <div class="head">
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8b8b93" stroke-width="1.2">
-      <rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 6h6M5 9h4"/>
-    </svg>
-    <span class="title">Orchestra</span>
-    <span class="badge">3 subagents</span>
-  </div>
-  <div class="counts"><span>ready 1</span><span>review 0</span><span>blocked 0</span><span>24h 12</span></div>
+<div class="pane" id="pane">
+  <div class="shell">
+    <div class="shell-head">
+      <span class="dot dot-live"></span>
+      <span class="head-title">Orchestra</span>
+      <div class="metrics">
+        <span class="m-green">3 agents</span>
+        <span class="m-sep">·</span>
+        <span class="m-green">4 subagents</span>
+        <span class="m-sep">·</span>
+        <span class="m-muted">ready 1</span>
+      </div>
+    </div>
 
-  <div class="box focus">
-    <div class="row">
-      <span class="dot"></span><span class="who">orchestrator</span>
-      <span class="time">4m 12s</span>
-    </div>
-    <div class="topic">Refactor the auth middleware and ship the viewer login</div>
-    <div class="tree">
-      <div class="leaf"><span class="branch">├─ </span><span class="role">explorer</span><span class="task">map the auth middleware call sites</span><span class="time">1m 04s</span></div>
-      <div class="leaf"><span class="branch">├─ </span><span class="role">fixer</span><span class="task">role v2 identity check + viewer login</span><span class="time">3m 51s</span></div>
-      <div class="leaf"><span class="branch">└─ </span><span class="role">proctor</span><span class="task">audit the new login path for token leaks</span><span class="time">0m 38s</span></div>
-    </div>
-  </div>
+    <div class="body">
+      <div class="card card-live" id="hero-card">
+        <div class="row">
+          <span class="spinner"></span>
+          <span class="who">orchestrator</span>
+          <span class="count">3</span>
+          <span class="time">4m 12s</span>
+        </div>
+        <div class="topic pl-spin">Refactor the auth middleware and ship the viewer login</div>
+        <div class="sub-list">
+          <div class="sub-item">
+            <div class="sub-top">
+              <span class="sub-label"><span class="sub-prof">researcher</span><span class="sub-slash"> / </span><span class="sub-role">explorer</span></span>
+              <span class="sub-time">1m 04s</span>
+            </div>
+            <div class="sub-task">map the auth middleware call sites</div>
+          </div>
+          <div class="sub-item">
+            <div class="sub-top">
+              <span class="sub-label"><span class="sub-prof">writer</span><span class="sub-slash"> / </span><span class="sub-role">fixer</span></span>
+              <span class="sub-time">3m 51s</span>
+            </div>
+            <div class="sub-task">role v2 identity check + viewer login</div>
+          </div>
+          <div class="sub-item">
+            <div class="sub-top">
+              <span class="sub-label"><span class="sub-prof">auditor</span><span class="sub-slash"> / </span><span class="sub-role">proctor</span></span>
+              <span class="sub-time">0m 38s</span>
+            </div>
+            <div class="sub-task">audit the new login path for token leaks</div>
+          </div>
+        </div>
+      </div>
 
-  <div class="box">
-    <div class="row">
-      <span class="dot"></span><span class="who">orchestrator</span>
-      <span class="time">1m 20s</span>
-    </div>
-    <div class="topic">Wire the sensor reader into the Rust agent core</div>
-    <div class="tree">
-      <div class="leaf"><span class="branch">└─ </span><span class="role">fixer</span><span class="task">Rust agent core: sensors + 6-digit code + CLI</span><span class="time">2m 17s</span></div>
-    </div>
-  </div>
+      <div class="card card-live">
+        <div class="row">
+          <span class="dot dot-live"></span>
+          <span class="who">orchestrator</span>
+          <span class="count">1</span>
+          <span class="time">2m 45s</span>
+        </div>
+        <div class="topic pl-dot">Wire the sensor reader into the Rust agent core</div>
+        <div class="sub-list">
+          <div class="sub-item">
+            <div class="sub-top">
+              <span class="sub-label"><span class="sub-prof">writer</span><span class="sub-slash"> / </span><span class="sub-role">fixer</span></span>
+              <span class="sub-time">1m 52s</span>
+            </div>
+            <div class="sub-task">Rust agent core: sensors + pairing CLI</div>
+          </div>
+        </div>
+      </div>
 
-  <div class="box">
-    <div class="row">
-      <span class="dot" style="background:#5f5f68"></span><span class="who">orchestrator</span>
-      <span class="time">0m 46s</span>
+      <div class="card card-idle">
+        <div class="row">
+          <span class="dot dot-idle"></span>
+          <span class="who">orchestrator</span>
+          <span class="time">0m 46s</span>
+        </div>
+        <div class="topic pl-dot">Check whether the parallel agents are visible on the board</div>
+      </div>
     </div>
-    <div class="topic">Check whether the parallel agents are visible on the board</div>
-    <div class="empty"><span class="branch">└─ </span><span>no sub-agent running</span></div>
-  </div>
 
-  <div class="queued">
-    <div class="lbl">Queued</div>
-    <div class="item"><span class="st">ready</span><span>designer: settings panel layout</span></div>
+    <div class="queued">
+      <div class="queued-lbl">Queued</div>
+      <div class="queued-item">
+        <span class="queued-st">ready</span>
+        <span class="queued-txt">settings panel layout</span>
+      </div>
+    </div>
   </div>
 </div>
 </body>

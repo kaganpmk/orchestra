@@ -119,6 +119,57 @@ def _hermes_home() -> Path:
     return Path(os.environ.get("LOCALAPPDATA", "")) / "hermes"
 
 
+def _profile_identity() -> tuple[str, Path]:
+    """``(profile_id, root_home)`` for the active profile.
+
+    ``get_hermes_home()`` returns the *profile* directory (``…/hermes/profiles/x``)
+    when a non-default profile is active, and the root home otherwise. The root is
+    what holds ``profiles/``, so it is derived from the parent name instead of
+    being guessed.
+    """
+    home = _hermes_home()
+    if home.parent.name == "profiles":
+        return home.name, home.parent.parent
+    return "default", home
+
+
+def _dig(data: Any, *keys: str) -> Any:
+    """Walk nested dicts without raising on a non-dict in the middle."""
+    cur = data
+    for key in keys:
+        if not isinstance(cur, dict):
+            return None
+        cur = cur.get(key)
+    return cur
+
+
+def _profile_title(profile_dir: Path, profile_id: str) -> str:
+    """Display name of a profile: ``ui_meta.hermes-bots.title`` → ``title`` → ``name``.
+
+    ``profile.yaml`` is what the desktop app writes when a bot is renamed, so its
+    ``ui_meta`` title is the name the user actually sees. A profile without any
+    title falls back to ``orchestrator`` for the default profile and to its own id
+    otherwise, which keeps the panel readable instead of blank.
+    """
+    data: Any = {}
+    try:
+        path = Path(profile_dir) / "profile.yaml"
+        if _yaml_safe_load is not None and path.is_file():
+            loaded = _yaml_safe_load(path.read_text(encoding="utf-8")) or {}
+            if isinstance(loaded, dict):
+                data = loaded
+    except Exception:
+        data = {}
+    for candidate in (
+        _dig(data, "ui_meta", "hermes-bots", "title"),
+        _dig(data, "title"),
+        _dig(data, "name"),
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return "orchestrator" if profile_id == "default" else profile_id
+
+
 def _board_path() -> Path:
     """``kanban.db`` — one board shared by every profile, so Hermes resolves it.
 
@@ -142,7 +193,15 @@ def _board_path() -> Path:
 _CONN_LOCK = threading.Lock()
 _CONNS: dict[str, sqlite3.Connection] = {}
 _TOPICS: dict[tuple[str, str], str] = {}
-_CONFIG: dict[str, Any] = {"at": 0.0, "home": "", "profiles": DEFAULT_PROFILES, "lang": "en"}
+_CONFIG: dict[str, Any] = {
+    "at": 0.0,
+    "home": "",
+    "profiles": DEFAULT_PROFILES,
+    "lang": "en",
+    "profile": "default",
+    "agent_name": "orchestrator",
+    "profile_titles": {"default": "orchestrator"},
+}
 
 
 def _connect(path: Path) -> sqlite3.Connection:
@@ -170,13 +229,30 @@ def _reset_connections() -> None:
 
 
 def _config() -> dict[str, Any]:
-    """``display.language`` and the profile map, re-read at most every 30 s per profile."""
+    """``display.language``, the profile map and the profile display names.
+
+    Re-read at most every 30 s per profile. The title map is built here because it
+    is a handful of small YAML reads and every poll needs it: the panel labels the
+    active agent and each worker profile with the name the user gave it.
+    """
     now = time.time()
     home = str(_hermes_home())
     if now - _CONFIG["at"] < 30 and _CONFIG.get("home") == home:
         return _CONFIG
     profiles = DEFAULT_PROFILES
     lang = "en"
+    agent_override = ""
+    profile_id, root_home = _profile_identity()
+    titles: dict[str, str] = {"default": _profile_title(root_home, "default")}
+    try:
+        profiles_dir = root_home / "profiles"
+        if profiles_dir.is_dir():
+            for entry in sorted(profiles_dir.iterdir()):
+                if entry.is_dir() and not entry.name.startswith("."):
+                    titles[entry.name] = _profile_title(entry, entry.name)
+    except OSError:
+        pass
+    agent_name = titles.get(profile_id) or _profile_title(_hermes_home(), profile_id)
     try:
         if _yaml_safe_load is None:
             raise RuntimeError("hermes_yaml unavailable")
@@ -186,14 +262,30 @@ def _config() -> dict[str, Any]:
             lang = raw_lang
         elif raw_lang.startswith("zh"):
             lang = "zh-hant" if any(t in raw_lang for t in ("tw", "hk", "mo", "hant")) else "zh"
-        override = ((cfg.get("plugins") or {}).get("orchestra") or {}).get("profiles")
+        orchestra_cfg = (cfg.get("plugins") or {}).get("orchestra") or {}
+        override = orchestra_cfg.get("profiles")
         if isinstance(override, dict) and override:
             merged = {k: [str(r) for r in v] for k, v in override.items() if isinstance(v, list) and v}
             if merged:
                 profiles = merged
+        # An explicit name in config.yaml outranks profile.yaml: it is the operator
+        # saying "call this agent X" for this profile.
+        agent_override = str(orchestra_cfg.get("agent_name") or "").strip()
     except Exception:
         pass
-    _CONFIG.update({"at": now, "home": home, "profiles": profiles, "lang": lang})
+    if agent_override:
+        agent_name = agent_override
+    _CONFIG.update(
+        {
+            "at": now,
+            "home": home,
+            "profiles": profiles,
+            "lang": lang,
+            "profile": profile_id,
+            "agent_name": agent_name,
+            "profile_titles": titles,
+        }
+    )
     return _CONFIG
 
 
@@ -215,17 +307,23 @@ def _role_of(title: str, assignee: str) -> str:
 # --------------------------------------------------------------------------- rows
 
 
-def _task_row(row: sqlite3.Row, now: float) -> dict[str, Any]:
+def _task_row(row: sqlite3.Row, now: float, profile_titles: dict[str, str] | None = None) -> dict[str, Any]:
     started = row["started_at"] or row["worker_started_at"] or 0
     heartbeat = row["last_heartbeat_at"] or 0
     title = row["title"] or ""
     assignee = row["assignee"] or "?"
     body = row["body"] or ""
     marker = _SESSION_RE.search(body)
+    titles = profile_titles if profile_titles is not None else _config()["profile_titles"]
+    # An unassigned card has no profile to name; keep the two fields empty rather
+    # than echoing the "?" placeholder into the UI.
+    known = assignee not in ("", "?")
     return {
         "id": row["id"],
         "title": title,
         "assignee": assignee,
+        "profile": assignee if known else "",
+        "profile_name": (titles.get(assignee, assignee) if known else ""),
         "role": _role_of(title, assignee),
         "session": (row["session_id"] or (marker.group(1) if marker else "")),
         "status": row["status"],
@@ -419,6 +517,9 @@ def _delegate_children(db_path: Path, parents: set[str]) -> list[dict[str, Any]]
         _reset_connections()
         return []
     now = time.time()
+    cfg = _config()
+    active_profile = cfg["profile"]
+    active_name = cfg["agent_name"]
     out: list[dict[str, Any]] = []
     for row in rows:
         sid = str(row["id"])
@@ -430,6 +531,11 @@ def _delegate_children(db_path: Path, parents: set[str]) -> list[dict[str, Any]]
                 "id": sid,
                 "title": _subagent_task(db_path, sid) or (row["title"] or "subagent"),
                 "role": "subagent",
+                # A delegate_task child runs inside the active profile, so it is
+                # labelled with that profile instead of an empty assignee.
+                "assignee": active_profile,
+                "profile": active_profile,
+                "profile_name": active_name,
                 "session": str(row["parent_session_id"]),
                 "elapsed": int(now - (row["started_at"] or now)),
                 "status": "running",
@@ -533,7 +639,13 @@ def status(limit: int = 40) -> dict[str, Any]:
     """Live board state: the orchestrator session, its sub-agents, then the queue."""
     path = _board_path()
     now = time.time()
-    lang = _config()["lang"]
+    cfg = _config()
+    lang = cfg["lang"]
+    identity = {
+        "profile": cfg["profile"],
+        "agent_name": cfg["agent_name"],
+        "profile_titles": cfg["profile_titles"],
+    }
     if not path.is_file():
         sessions = _live_sessions()
         return {
@@ -541,6 +653,7 @@ def status(limit: int = 40) -> dict[str, Any]:
             "error": "kanban.db not found",
             "path": str(path),
             "lang": lang,
+            **identity,
             "session": sessions[0] if sessions else None,
             "sessions": sessions,
             "agents": [],
@@ -565,7 +678,7 @@ def status(limit: int = 40) -> dict[str, Any]:
             """,
             (max(1, min(int(limit), 200)),),
         )
-        tasks = [_task_row(r, now) for r in cur.fetchall()]
+        tasks = [_task_row(r, now, cfg["profile_titles"]) for r in cur.fetchall()]
 
         counts = {s: 0 for s in LIVE_STATUSES}
         for row in conn.execute("SELECT status, COUNT(*) AS n FROM tasks GROUP BY status"):
@@ -582,6 +695,7 @@ def status(limit: int = 40) -> dict[str, Any]:
             "ok": False,
             "error": f"{type(exc).__name__}: {exc}",
             "lang": lang,
+            **identity,
             "session": sessions[0] if sessions else None,
             "sessions": sessions,
             "agents": [],
@@ -657,6 +771,7 @@ def status(limit: int = 40) -> dict[str, Any]:
         "board": str(path),
         "ts": now,
         "lang": lang,
+        **identity,
         "session": sessions[0] if sessions else None,
         "sessions": sessions,
         "agents": running,

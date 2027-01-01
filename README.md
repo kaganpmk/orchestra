@@ -28,7 +28,7 @@ Then three short steps:
 3. If the pane is still not on screen: **Layout editor → double-click** (resets the layout and
    places every registered pane).
 
-The status bar also gets a `⚙ N` chip with the running-agent count.
+The status bar also gets a compact `N·M` chip (active agents · sub-agents).
 
 ### Manual install
 
@@ -40,8 +40,8 @@ its own.
 ## Requirements
 
 - Hermes Agent **>= 0.23.0** (desktop app).
-- The **kanban board** — the pane reads `kanban.db`. With no cards it still lists your live
-  sessions, just with `no sub-agent running`.
+- The **kanban board** — the pane reads `kanban.db`. With no running cards it still lists your live
+  sessions cleanly as compact cards.
 - Card titles prefixed with the role, e.g. `arbiter: review the parser`. The prefix is what puts a
   card under the right role; without it the card falls back to its profile's first role.
 
@@ -110,7 +110,7 @@ Measured on Windows 11, 16 GB, Hermes 0.23:
 | Poll interval | 4 s while agents run, 12 s when idle, **paused** while the window is in the background |
 | Extra processes | **none** — the API runs inside the gateway |
 | UI cost | one small React tree, re-rendered once a second for the clocks |
-| Package size | ~22 KB of JS + ~17 KB of Python, no dependencies |
+| Package size | ~32 KB of JS + ~30 KB of Python, no dependencies |
 
 ## Uninstall
 
@@ -124,7 +124,7 @@ harmless but easy to clear:
 - `desktop-plugins/orchestra/` — the app prunes it on the next start; delete the folder if it stays.
 - the `plugins.orchestra` block in `config.yaml` (your profile map) — `hermes config unset plugins.orchestra`.
 
-Restart Hermes Desktop afterwards: the pane and the `⚙ N` chip are gone.
+Restart Hermes Desktop afterwards: the pane and status bar chip are gone.
 
 ## License
 
